@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { CategoriaEvaluacion } from '@prisma/client';
+import { CategoriaActividad } from '@prisma/client';
 import {
   IsDateString,
   IsEnum,
@@ -17,9 +17,10 @@ export class CrearTareaDto {
   @IsUUID()
   grupoId: string;
 
-  @ApiProperty()
+  @ApiPropertyOptional()
+  @IsOptional()
   @IsUUID()
-  periodoId: string;
+  periodoId?: string;
 
   @ApiProperty({ example: 'Taller de Ecuaciones Lineales' })
   @IsString()
@@ -32,11 +33,11 @@ export class CrearTareaDto {
   descripcion?: string;
 
   @ApiProperty({
-    enum: CategoriaEvaluacion,
-    example: CategoriaEvaluacion.TALLER,
+    enum: CategoriaActividad,
+    example: CategoriaActividad.TALLER,
   })
-  @IsEnum(CategoriaEvaluacion)
-  categoria: CategoriaEvaluacion;
+  @IsEnum(CategoriaActividad)
+  categoria: CategoriaActividad;
 
   @ApiProperty({
     example: 25,

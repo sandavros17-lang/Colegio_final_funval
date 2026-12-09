@@ -83,7 +83,7 @@ export class FinanzasService {
     };
   }
 
-  async generarPlanAnualEstudiante(dto: GenerarObligacionesDto) {
+async generarPlanAnualEstudiante(dto: GenerarObligacionesDto) {
     const estudiante = await this.prisma.usuario.findUnique({
       where: { id: dto.estudianteId },
     });
@@ -92,59 +92,59 @@ export class FinanzasService {
       throw new NotFoundException('Estudiante no encontrado');
     }
 
-    const operaciones = [
-      this.prisma.obligacionFinanciera.upsert({
-        where: {
-          estudianteId_anioEscolar_mesCobro_concepto: {
-            estudianteId: dto.estudianteId,
-            anioEscolar: dto.anioEscolar,
-            mesCobro: 0,
-            concepto: ConceptoObligacion.MATRICULA_ANUAL,
-          },
-        },
-        update: {
-          montoBase: dto.montoMatricula,
-        },
-        create: {
-          estudianteId: dto.estudianteId,
-          anioEscolar: dto.anioEscolar,
-          mesCobro: 0,
-          concepto: ConceptoObligacion.MATRICULA_ANUAL,
-          montoBase: dto.montoMatricula,
-          fechaVencimiento: new Date(
-            `${dto.anioEscolar}-01-07T23:59:59.000Z`,
-          ),
-        },
-      }),
+    const items: Array<{
+      mesCobro: number;
+      concepto: ConceptoObligacion;
+      montoBase: number;
+      fechaVencimiento: Date;
+    }> = [
+      {
+        mesCobro: 0,
+        concepto: ConceptoObligacion.MATRICULA_ANUAL,
+        montoBase: dto.montoMatricula,
+        fechaVencimiento: new Date(`${dto.anioEscolar}-01-07T23:59:59.000Z`),
+      },
       ...MESES_MENSUALIDAD.map((mes) => {
         const mesStr = String(mes).padStart(2, '0');
-        return this.prisma.obligacionFinanciera.upsert({
-          where: {
-            estudianteId_anioEscolar_mesCobro_concepto: {
-              estudianteId: dto.estudianteId,
-              anioEscolar: dto.anioEscolar,
-              mesCobro: mes,
-              concepto: ConceptoObligacion.MENSUALIDAD,
-            },
-          },
-          update: {
-            montoBase: dto.mensualidadBase,
-          },
-          create: {
-            estudianteId: dto.estudianteId,
-            anioEscolar: dto.anioEscolar,
-            mesCobro: mes,
-            concepto: ConceptoObligacion.MENSUALIDAD,
-            montoBase: dto.mensualidadBase,
-            fechaVencimiento: new Date(
-              `${dto.anioEscolar}-${mesStr}-07T23:59:59.000Z`,
-            ),
-          },
-        });
+        return {
+          mesCobro: mes,
+          concepto: ConceptoObligacion.MENSUALIDAD,
+          montoBase: dto.mensualidadBase,
+          fechaVencimiento: new Date(
+            `${dto.anioEscolar}-${mesStr}-07T23:59:59.000Z`,
+          ),
+        };
       }),
     ];
 
-    await this.prisma.$transaction(operaciones);
+    for (const item of items) {
+      const existente = await this.prisma.obligacionFinanciera.findFirst({
+        where: {
+          estudianteId: dto.estudianteId,
+          anioEscolar: dto.anioEscolar,
+          mesCobro: item.mesCobro,
+          concepto: item.concepto,
+        },
+      });
+
+      if (existente) {
+        await this.prisma.obligacionFinanciera.update({
+          where: { id: existente.id },
+          data: { montoBase: item.montoBase },
+        });
+      } else {
+        await this.prisma.obligacionFinanciera.create({
+          data: {
+            estudianteId: dto.estudianteId,
+            anioEscolar: dto.anioEscolar,
+            mesCobro: item.mesCobro,
+            concepto: item.concepto,
+            montoBase: item.montoBase,
+            fechaVencimiento: item.fechaVencimiento,
+          },
+        });
+      }
+    }
 
     return this.prisma.obligacionFinanciera.findMany({
       where: {
@@ -272,7 +272,7 @@ export class FinanzasService {
     const verificadoAutomatico =
       dto.metodoPago === MetodoPago.EFECTIVO ||
       dto.metodoPago === MetodoPago.TARJETA ||
-      dto.metodoPago === MetodoPago.TRANSFERENCIA_ELECTRONICA;
+      dto.metodoPago === MetodoPago.ELECTRONICO;
 
     return this.prisma.$transaction(async (tx) => {
       const pago = await tx.pago.create({

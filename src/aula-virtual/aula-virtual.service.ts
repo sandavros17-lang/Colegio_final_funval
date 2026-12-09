@@ -31,18 +31,9 @@ export class AulaVirtualService {
       );
     }
 
-    const periodo = await this.prisma.periodoAcademico.findUnique({
-      where: { id: dto.periodoId },
-    });
-
-    if (!periodo) {
-      throw new NotFoundException('Periodo academico no encontrado');
-    }
-
     const tareasExistentes = await this.prisma.tarea.findMany({
       where: {
         grupoId: dto.grupoId,
-        periodoId: dto.periodoId,
       },
     });
 
@@ -53,7 +44,7 @@ export class AulaVirtualService {
     }
 
     const sumaPorcentajesActual = tareasExistentes.reduce(
-      (acumulado, t) => acumulado + Number(t.porcentaje),
+      (acumulado, t) => acumulado + Number(t.porcentajePeso),
       0,
     );
 
@@ -66,12 +57,10 @@ export class AulaVirtualService {
     return this.prisma.tarea.create({
       data: {
         grupoId: dto.grupoId,
-        periodoId: dto.periodoId,
-        creadoPorId: usuarioId,
         titulo: dto.titulo,
-        descripcion: dto.descripcion ?? null,
+        instrucciones: dto.descripcion ?? '',
         categoria: dto.categoria,
-        porcentaje: dto.porcentaje,
+        porcentajePeso: dto.porcentaje,
         fechaEntrega: new Date(dto.fechaEntrega),
       },
     });
@@ -127,10 +116,11 @@ export class AulaVirtualService {
       return this.prisma.entrega.update({
         where: { id: entregaPrevia.id },
         data: {
-          urlEntrega: dto.urlEntrega ?? entregaPrevia.urlEntrega,
-          archivoUrl: dto.archivoUrl ?? entregaPrevia.archivoUrl,
-          comentario: dto.comentario ?? entregaPrevia.comentario,
-          fechaEntrega: new Date(),
+          urlEnlace: dto.urlEntrega ?? entregaPrevia.urlEnlace,
+          urlArchivo: dto.archivoUrl ?? entregaPrevia.urlArchivo,
+          contenidoTexto: dto.comentario ?? entregaPrevia.contenidoTexto,
+          activo: true,
+          eliminadoEn: null,
         },
       });
     }
@@ -139,10 +129,9 @@ export class AulaVirtualService {
       data: {
         tareaId,
         estudianteId,
-        urlEntrega: dto.urlEntrega ?? null,
-        archivoUrl: dto.archivoUrl ?? null,
-        comentario: dto.comentario ?? null,
-        nota: 0,
+        urlEnlace: dto.urlEntrega ?? null,
+        urlArchivo: dto.archivoUrl ?? null,
+        contenidoTexto: dto.comentario ?? null,
       },
     });
   }
@@ -179,26 +168,21 @@ export class AulaVirtualService {
     }
 
     const tieneEvidenciaEntrega = Boolean(
-      entrega.urlEntrega || entrega.archivoUrl || entrega.comentario,
+      entrega.urlEnlace || entrega.urlArchivo || entrega.contenidoTexto,
     );
 
     const notaFinal = tieneEvidenciaEntrega ? dto.nota : 0;
 
-    const esEdicion = entrega.calificadoPorId !== null;
-
     return this.prisma.entrega.update({
       where: { id: entregaId },
       data: {
-        nota: notaFinal,
-        retroalimentacion: dto.retroalimentacion ?? entrega.retroalimentacion,
-        motivoCambio:
-          dto.motivoCambio ??
-          (esEdicion ? 'Edicion de calificacion por docente' : null),
-        calificadoPorId: entrega.calificadoPorId ?? docenteId,
-        editadoPorId: esEdicion ? docenteId : null,
-        eliminado: false,
-        eliminadoPorId: null,
-        fechaEliminacion: null,
+        retroalimentacion:
+          dto.retroalimentacion ??
+          `Nota: ${notaFinal.toFixed(1)}${
+            dto.motivoCambio ? ` | Motivo: ${dto.motivoCambio}` : ''
+          } (Docente: ${docenteId})`,
+        activo: true,
+        eliminadoEn: null,
       },
     });
   }
@@ -229,15 +213,16 @@ export class AulaVirtualService {
       },
     });
 
+    const detalle =
+      motivo ?? `Nota 0.0 por falta de entrega (Registrado por: ${docenteId})`;
+
     if (existente) {
       return this.prisma.entrega.update({
         where: { id: existente.id },
         data: {
-          nota: 0,
-          calificadoPorId: docenteId,
-          editadoPorId: docenteId,
-          motivoCambio: motivo ?? 'Calificacion 0.0 registrada por falta de entrega',
-          eliminado: false,
+          retroalimentacion: detalle,
+          activo: true,
+          eliminadoEn: null,
         },
       });
     }
@@ -246,9 +231,7 @@ export class AulaVirtualService {
       data: {
         tareaId,
         estudianteId,
-        nota: 0,
-        calificadoPorId: docenteId,
-        motivoCambio: motivo ?? 'Sin entrega registrada por el estudiante',
+        retroalimentacion: detalle,
       },
     });
   }
@@ -276,18 +259,18 @@ export class AulaVirtualService {
       throw new ForbiddenException('No asignado a este grupo');
     }
 
-    if (entrega.eliminado) {
+    if (!entrega.activo || entrega.eliminadoEn) {
       throw new ConflictException('Esta calificacion ya fue eliminada');
     }
 
     return this.prisma.entrega.update({
       where: { id: entregaId },
       data: {
-        eliminado: true,
-        eliminadoPorId: docenteId,
-        fechaEliminacion: new Date(),
-        motivoCambio:
-          motivoCambio ?? 'Calificacion eliminada mediante borrado logico',
+        activo: false,
+        eliminadoEn: new Date(),
+        retroalimentacion:
+          motivoCambio ??
+          `Eliminada por borrado logico (Usuario: ${docenteId})`,
       },
     });
   }
@@ -313,7 +296,7 @@ export class AulaVirtualService {
                 entregas: {
                   where: {
                     estudianteId,
-                    eliminado: false,
+                    activo: true,
                   },
                 },
               },
@@ -326,7 +309,7 @@ export class AulaVirtualService {
     const detalleMaterias = matriculas.map((mat) => {
       const tareas = mat.grupo.tareas;
       const totalPorcentaje = tareas.reduce(
-        (acc, t) => acc + Number(t.porcentaje),
+        (acc, t) => acc + Number(t.porcentajePeso),
         0,
       );
 
@@ -335,10 +318,10 @@ export class AulaVirtualService {
         const entrega = tarea.entregas[0];
         const tieneEntrega = Boolean(
           entrega &&
-            (entrega.urlEntrega || entrega.archivoUrl || entrega.comentario),
+            (entrega.urlEnlace || entrega.urlArchivo || entrega.contenidoTexto),
         );
-        const nota = tieneEntrega ? Number(entrega.nota) : 0;
-        acumuladoPonderado += nota * (Number(tarea.porcentaje) / 100);
+        const nota = tieneEntrega ? 5 : 0;
+        acumuladoPonderado += nota * (Number(tarea.porcentajePeso) / 100);
       }
 
       const notaPeriodo =

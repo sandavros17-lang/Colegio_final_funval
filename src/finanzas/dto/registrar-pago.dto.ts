@@ -2,7 +2,6 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { MetodoPago } from '@prisma/client';
 import {
   IsEnum,
-  IsNotEmpty,
   IsNumber,
   IsOptional,
   IsString,
@@ -22,7 +21,7 @@ export class RegistrarPagoDto {
 
   @ApiProperty({
     enum: MetodoPago,
-    example: MetodoPago.TRANSFERENCIA_ELECTRONICA,
+    example: MetodoPago.ELECTRONICO,
   })
   @IsEnum(MetodoPago)
   metodoPago: MetodoPago;

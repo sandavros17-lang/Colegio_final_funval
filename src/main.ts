@@ -13,7 +13,7 @@ async function iniciarAplicacion() {
     .build();
 
   const documento = SwaggerModule.createDocument(app, configuracionSwagger);
-  SwaggerModule.setup('api/docs', app, documento);
+  SwaggerModule.setup('api/cole', app, documento);
 
   await app.listen(process.env.PORT ?? 3000);
 }

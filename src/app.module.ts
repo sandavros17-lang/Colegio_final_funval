@@ -4,7 +4,7 @@ import { PrismaModule } from './prisma/prisma.module';
 import { AuditoriaInterceptor } from './comun/interceptors/auditoria.interceptor';
 import { AuthModule } from './auth/auth.module';
 import { UsuariosModule } from './usuarios/usuarios.module';
-import { AcademicoModule } from './academico/academico.module';
+import { AcademicoModule } from './academico/academico.module.js';
 import { AulaVirtualModule } from './aula-virtual/aula-virtual.module';
 import { FinanzasModule } from './finanzas/finanzas.module';
 
