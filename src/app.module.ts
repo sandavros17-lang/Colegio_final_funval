@@ -1,10 +1,27 @@
+import { APP_INTERCEPTOR } from '@nestjs/core';
 import { Module } from '@nestjs/common';
-import { AppController } from './app.controller';
-import { AppService } from './app.service';
+import { PrismaModule } from './prisma/prisma.module';
+import { AuditoriaInterceptor } from './comun/interceptors/auditoria.interceptor';
+import { AuthModule } from './auth/auth.module';
+import { UsuariosModule } from './usuarios/usuarios.module';
+import { AcademicoModule } from './academico/academico.module';
+import { AulaVirtualModule } from './aula-virtual/aula-virtual.module';
+import { FinanzasModule } from './finanzas/finanzas.module';
 
 @Module({
-  imports: [],
-  controllers: [AppController],
-  providers: [AppService],
+  imports: [
+    PrismaModule,
+    AuthModule,
+    UsuariosModule,
+    AcademicoModule,
+    AulaVirtualModule,
+    FinanzasModule,
+  ],
+  providers: [
+    {
+      provide: APP_INTERCEPTOR,
+      useClass: AuditoriaInterceptor,
+    },
+  ],
 })
 export class AppModule {}

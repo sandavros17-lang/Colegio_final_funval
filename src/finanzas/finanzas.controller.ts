@@ -1,0 +1,88 @@
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Post,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { RolUsuario } from '@prisma/client';
+import { JwtAutenticacionGuard } from '../auth/jwt-autenticacion.guard';
+import { Roles } from '../auth/roles.decorador';
+import { RolesGuard } from '../auth/roles.guard';
+import { FinanzasService } from './finanzas.service';
+import { GenerarObligacionesDto } from './dto/generar-obligaciones.dto';
+import { RegistrarPagoDto } from './dto/registrar-pago.dto';
+
+@ApiTags('Finanzas')
+@ApiBearerAuth()
+@Controller('finanzas')
+@UseGuards(JwtAutenticacionGuard, RolesGuard)
+export class FinanzasController {
+  constructor(private readonly finanzasService: FinanzasService) {}
+
+  @Post('obligaciones/plan-anual')
+  @Roles(RolUsuario.RECTOR)
+  @ApiOperation({
+    summary:
+      'Generar matricula anual + 10 mensualidades (feb-jun, ago-dic; julio sin cobro)',
+  })
+  generarPlanAnual(@Body() dto: GenerarObligacionesDto) {
+    return this.finanzasService.generarPlanAnualEstudiante(dto);
+  }
+
+  @Get('mi-estado')
+  @Roles(RolUsuario.ESTUDIANTE)
+  @ApiOperation({
+    summary:
+      'Consultar estado financiero exclusivamente del ano escolar en curso',
+  })
+  miEstado(@Req() peticion: any) {
+    return this.finanzasService.consultarEstadoEstudianteAnioActual(
+      peticion.user.usuarioId,
+    );
+  }
+
+  @Post('pagos')
+  @Roles(RolUsuario.RECTOR, RolUsuario.ESTUDIANTE)
+  @ApiOperation({
+    summary:
+      'Registrar pago (transferencia, tarjeta o efectivo exclusivo del RECTOR)',
+  })
+  registrarPago(@Body() dto: RegistrarPagoDto, @Req() peticion: any) {
+    return this.finanzasService.registrarPago(
+      dto,
+      peticion.user.usuarioId,
+      peticion.user.rol,
+    );
+  }
+
+  @Get('morosos')
+  @Roles(RolUsuario.RECTOR)
+  @ApiOperation({
+    summary: 'Reporte de estudiantes en mora con recargos calculados (RECTOR)',
+  })
+  reporteMorosos() {
+    return this.finanzasService.reporteMorososRector();
+  }
+
+  @Get('historial-multianual')
+  @Roles(RolUsuario.RECTOR)
+  @ApiOperation({
+    summary: 'Historial financiero de varios anos (RECTOR)',
+  })
+  historialTodos() {
+    return this.finanzasService.historialMultianualRector();
+  }
+
+  @Get('historial-multianual/:estudianteId')
+  @Roles(RolUsuario.RECTOR)
+  @ApiOperation({
+    summary: 'Historial financiero multianual de un estudiante (RECTOR)',
+  })
+  historialPorEstudiante(@Param('estudianteId') estudianteId: string) {
+    return this.finanzasService.historialMultianualRector(estudianteId);
+  }
+}
