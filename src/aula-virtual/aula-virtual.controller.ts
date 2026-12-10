@@ -13,6 +13,7 @@ import {
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { RolUsuario } from '@prisma/client';
 import { JwtAutenticacionGuard } from '../auth/jwt-autenticacion.guard';
+import { EstadoActivoGuard } from '../auth/estado-activo.guard';
 import { Roles } from '../auth/roles.decorador';
 import { RolesGuard } from '../auth/roles.guard';
 import { AulaVirtualService } from './aula-virtual.service';
@@ -24,7 +25,7 @@ import { EliminarCalificacionDto } from './dto/eliminar-calificacion.dto';
 @ApiTags('Aula Virtual')
 @ApiBearerAuth()
 @Controller('aula-virtual')
-@UseGuards(JwtAutenticacionGuard, RolesGuard)
+@UseGuards(JwtAutenticacionGuard, EstadoActivoGuard, RolesGuard)
 export class AulaVirtualController {
   constructor(private readonly aulaVirtualService: AulaVirtualService) {}
 

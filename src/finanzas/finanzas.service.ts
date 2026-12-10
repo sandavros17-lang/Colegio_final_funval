@@ -7,7 +7,9 @@ import {
 } from '@nestjs/common';
 import {
   ConceptoObligacion,
+  EstadoMatricula,
   EstadoObligacion,
+  EstadoOperativo,
   EstadoValidacionPago,
   MetodoPago,
   RolUsuario,
@@ -16,7 +18,21 @@ import { PrismaService } from '../prisma/prisma.service';
 import { GenerarObligacionesDto } from './dto/generar-obligaciones.dto';
 import { RegistrarPagoDto } from './dto/registrar-pago.dto';
 
-const MESES_MENSUALIDAD = [2, 3, 4, 5, 6, 8, 9, 10, 11, 12];
+export type TipoSemestre = 'SEMESTRE_A' | 'SEMESTRE_B';
+
+export const TipoSemestre = {
+  SEMESTRE_A: 'SEMESTRE_A' as TipoSemestre,
+  SEMESTRE_B: 'SEMESTRE_B' as TipoSemestre,
+};
+
+const MESES_CUOTAS_POR_SEMESTRE: Record<TipoSemestre, number[]> = {
+  SEMESTRE_A: [2, 3, 4, 5],
+  SEMESTRE_B: [8, 9, 10, 11],
+};
+
+const MATRICULA_SEMESTRAL_COP = 500000;
+const VALOR_CREDITO_COP = 100000;
+const NUMERO_CUOTAS_SEMESTRE = 4;
 
 @Injectable()
 export class FinanzasService {
@@ -83,14 +99,54 @@ export class FinanzasService {
     };
   }
 
-async generarPlanAnualEstudiante(dto: GenerarObligacionesDto) {
+  async generarPlanSemestralEstudiante(dto: GenerarObligacionesDto) {
     const estudiante = await this.prisma.usuario.findUnique({
       where: { id: dto.estudianteId },
+      include: {
+        matriculas: {
+          where: { estado: EstadoMatricula.INSCRITO },
+          include: {
+            grupo: {
+              include: {
+                materia: true,
+                periodo: true,
+              },
+            },
+          },
+        },
+      },
     });
 
     if (!estudiante || estudiante.rol !== RolUsuario.ESTUDIANTE) {
       throw new NotFoundException('Estudiante no encontrado');
     }
+
+    const tipoSemestre: TipoSemestre =
+      dto.tipoSemestre ?? TipoSemestre.SEMESTRE_A;
+    const mesesCuotas = MESES_CUOTAS_POR_SEMESTRE[tipoSemestre];
+    const montoMatricula = dto.montoMatricula ?? MATRICULA_SEMESTRAL_COP;
+
+    let cuotaCalculada = dto.mensualidadBase;
+    if (typeof cuotaCalculada !== 'number') {
+      const numeroSemestreEsperado =
+        tipoSemestre === TipoSemestre.SEMESTRE_A ? 1 : 2;
+
+      const totalCreditos = estudiante.matriculas
+        .filter(
+          (m) =>
+            m.grupo.periodo.anioEscolar === dto.anioEscolar &&
+            m.grupo.periodo.numeroPeriodo === numeroSemestreEsperado,
+        )
+        .reduce((acc, m) => acc + m.grupo.materia.creditos, 0);
+
+      const valorTotalCreditos = totalCreditos * VALOR_CREDITO_COP;
+      cuotaCalculada = Number(
+        (valorTotalCreditos / NUMERO_CUOTAS_SEMESTRE).toFixed(2),
+      );
+    }
+
+    const mesMatricula = tipoSemestre === TipoSemestre.SEMESTRE_A ? 1 : 7;
+    const mesMatStr = String(mesMatricula).padStart(2, '0');
 
     const items: Array<{
       mesCobro: number;
@@ -99,17 +155,19 @@ async generarPlanAnualEstudiante(dto: GenerarObligacionesDto) {
       fechaVencimiento: Date;
     }> = [
       {
-        mesCobro: 0,
-        concepto: ConceptoObligacion.MATRICULA_ANUAL,
-        montoBase: dto.montoMatricula,
-        fechaVencimiento: new Date(`${dto.anioEscolar}-01-07T23:59:59.000Z`),
+        mesCobro: mesMatricula,
+        concepto: ConceptoObligacion.MATRICULA,
+        montoBase: montoMatricula,
+        fechaVencimiento: new Date(
+          `${dto.anioEscolar}-${mesMatStr}-07T23:59:59.000Z`,
+        ),
       },
-      ...MESES_MENSUALIDAD.map((mes) => {
+      ...mesesCuotas.map((mes) => {
         const mesStr = String(mes).padStart(2, '0');
         return {
           mesCobro: mes,
-          concepto: ConceptoObligacion.MENSUALIDAD,
-          montoBase: dto.mensualidadBase,
+          concepto: ConceptoObligacion.CUOTA_MENSUAL,
+          montoBase: cuotaCalculada!,
           fechaVencimiento: new Date(
             `${dto.anioEscolar}-${mesStr}-07T23:59:59.000Z`,
           ),
@@ -130,7 +188,10 @@ async generarPlanAnualEstudiante(dto: GenerarObligacionesDto) {
       if (existente) {
         await this.prisma.obligacionFinanciera.update({
           where: { id: existente.id },
-          data: { montoBase: item.montoBase },
+          data: {
+            montoBase: item.montoBase,
+            fechaVencimiento: item.fechaVencimiento,
+          },
         });
       } else {
         await this.prisma.obligacionFinanciera.create({
@@ -150,6 +211,7 @@ async generarPlanAnualEstudiante(dto: GenerarObligacionesDto) {
       where: {
         estudianteId: dto.estudianteId,
         anioEscolar: dto.anioEscolar,
+        mesCobro: { in: [mesMatricula, ...mesesCuotas] },
       },
       orderBy: [{ mesCobro: 'asc' }],
     });
@@ -180,7 +242,11 @@ async generarPlanAnualEstudiante(dto: GenerarObligacionesDto) {
             diasRetraso: 0,
             mesesRetraso: 0,
           }
-        : this.calcularRecargoMora(Number(ob.montoBase), ob.fechaVencimiento, hoy);
+        : this.calcularRecargoMora(
+            Number(ob.montoBase),
+            ob.fechaVencimiento,
+            hoy,
+          );
 
       return {
         id: ob.id,
@@ -207,8 +273,10 @@ async generarPlanAnualEstudiante(dto: GenerarObligacionesDto) {
 
     return {
       anioEscolar: anioActual,
-      notaJulio: 'Julio no genera cobro de mensualidad',
-      ventanaCobro: 'Dias 1 a 7 de cada mes (recargo 3% desde dia 8, 5% por mes de retraso)',
+      esquema:
+        'Matricula semestral ($500.000 COP) + 4 cuotas de creditos (Semestre A: feb-may; Semestre B: ago-nov)',
+      ventanaCobro:
+        'Dias 1 a 7 de cada mes (recargo 3% desde dia 8, 5% por mes de retraso)',
       saldoPendienteTotal,
       obligaciones: detalle,
     };
@@ -234,6 +302,7 @@ async generarPlanAnualEstudiante(dto: GenerarObligacionesDto) {
     const obligacion = await this.prisma.obligacionFinanciera.findUnique({
       where: { id: dto.obligacionId },
       include: {
+        pagos: true,
         estudiante: {
           include: { perfilEstudiante: true },
         },
@@ -255,6 +324,15 @@ async generarPlanAnualEstudiante(dto: GenerarObligacionesDto) {
 
     if (obligacion.estado === EstadoObligacion.PAGADA) {
       throw new ConflictException('Esta obligacion ya se encuentra pagada');
+    }
+
+    const tienePagoPendiente = obligacion.pagos.some(
+      (p) => p.estadoValidacion === EstadoValidacionPago.PENDIENTE,
+    );
+    if (tienePagoPendiente) {
+      throw new ConflictException(
+        'Ya existe un pago pendiente de validacion para esta obligacion',
+      );
     }
 
     const mora = this.calcularRecargoMora(
@@ -299,12 +377,45 @@ async generarPlanAnualEstudiante(dto: GenerarObligacionesDto) {
           },
         });
 
-        if (obligacion.concepto === ConceptoObligacion.MATRICULA_ANUAL) {
+        if (obligacion.concepto === ConceptoObligacion.MATRICULA) {
           await tx.perfilEstudiante.updateMany({
             where: { usuarioId: obligacion.estudianteId },
             data: { matriculaCompleta: true },
           });
         }
+
+        const hoy = new Date();
+        const deudasVencidasRestantes = await tx.obligacionFinanciera.count({
+          where: {
+            estudianteId: obligacion.estudianteId,
+            estado: { not: EstadoObligacion.PAGADA },
+            fechaVencimiento: { lt: hoy },
+          },
+        });
+
+        if (
+          deudasVencidasRestantes === 0 &&
+          obligacion.estudiante.estadoOperativo ===
+            EstadoOperativo.SUSPENDIDO_MORA
+        ) {
+          await tx.usuario.update({
+            where: { id: obligacion.estudianteId },
+            data: { estadoOperativo: EstadoOperativo.ACTIVO },
+          });
+        }
+      }
+
+      if (dto.metodoPago === MetodoPago.EFECTIVO && verificadoAutomatico) {
+        await tx.registroAuditoria.create({
+          data: {
+            usuarioId,
+            metodoHttp: 'POST',
+            ruta: '/finanzas/pagos',
+            entidad: 'Pago',
+            registroId: pago.id,
+            detalle: `Pago manual en efectivo registrado por ${dto.montoPagado} sobre obligacion ${obligacion.id}`,
+          },
+        });
       }
 
       return pago;
@@ -363,10 +474,7 @@ async generarPlanAnualEstudiante(dto: GenerarObligacionesDto) {
         },
         pagos: true,
       },
-      orderBy: [
-        { anioEscolar: 'desc' },
-        { mesCobro: 'asc' },
-      ],
+      orderBy: [{ anioEscolar: 'desc' }, { mesCobro: 'asc' }],
     });
   }
 }

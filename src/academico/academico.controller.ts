@@ -12,6 +12,7 @@ import {
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { RolUsuario } from '@prisma/client';
 import { JwtAutenticacionGuard } from '../auth/jwt-autenticacion.guard';
+import { EstadoActivoGuard } from '../auth/estado-activo.guard';
 import { Roles } from '../auth/roles.decorador';
 import { RolesGuard } from '../auth/roles.guard';
 import { AcademicoService } from './academico.service';
@@ -24,17 +25,17 @@ import { MatricularEstudianteDto } from './dto/matricular-estudiante.dto';
 @ApiTags('Academico')
 @ApiBearerAuth()
 @Controller('academico')
-@UseGuards(JwtAutenticacionGuard, RolesGuard)
+@UseGuards(JwtAutenticacionGuard, RolesGuard, EstadoActivoGuard)
 export class AcademicoController {
   constructor(private readonly academicoService: AcademicoService) {}
 
   @Post('periodos/:anio/inicializar')
   @Roles(RolUsuario.RECTOR, RolUsuario.COORDINADOR)
   @ApiOperation({
-    summary: 'Crear los 4 periodos academicos de un ano escolar',
+    summary: 'Crear los 2 semestres academicos (SEMESTRE_A y SEMESTRE_B) del ano',
   })
   inicializarPeriodos(@Param('anio', ParseIntPipe) anio: number) {
-    return this.academicoService.inicializarCuatroPeriodos(anio);
+    return this.academicoService.inicializarSemestres(anio);
   }
 
   @Get('periodos')
@@ -63,7 +64,9 @@ export class AcademicoController {
 
   @Post('materias')
   @Roles(RolUsuario.RECTOR, RolUsuario.COORDINADOR)
-  @ApiOperation({ summary: 'Crear materia y definir costos por grado' })
+  @ApiOperation({
+    summary: 'Crear materia (2, 3 o 4 creditos a $100.000 COP por credito)',
+  })
   crearMateria(@Body() dto: CrearMateriaDto) {
     return this.academicoService.crearMateria(dto);
   }
@@ -75,7 +78,7 @@ export class AcademicoController {
     RolUsuario.MAESTRO,
     RolUsuario.ESTUDIANTE,
   )
-  @ApiOperation({ summary: 'Listar materias disponibles' })
+  @ApiOperation({ summary: 'Listar materias y grupos disponibles' })
   listarMaterias() {
     return this.academicoService.listarMaterias();
   }
@@ -93,20 +96,24 @@ export class AcademicoController {
   @Roles(RolUsuario.RECTOR, RolUsuario.COORDINADOR)
   @ApiOperation({
     summary:
-      'Asignar bloque de 2 horas (lunes-viernes, sin cruces, max 10 por grupo)',
+      'Asignar bloque matutino (lunes-viernes, sin cruces, max 10 por grupo)',
   })
   asignarHorario(@Body() dto: AsignarBloqueHorarioDto) {
     return this.academicoService.asignarBloqueHorario(dto);
   }
 
   @Post('matriculas')
-  @Roles(RolUsuario.RECTOR, RolUsuario.COORDINADOR)
+  @Roles(RolUsuario.RECTOR, RolUsuario.COORDINADOR, RolUsuario.ESTUDIANTE)
   @ApiOperation({
     summary:
-      'Matricular estudiante con matricula completa, sin mora y sin cruce de horario',
+      'Inscribir estudiante en grupo/materia (hasta 20 creditos, sin mora ni cruce de horario)',
   })
-  matricular(@Body() dto: MatricularEstudianteDto) {
-    return this.academicoService.matricularEstudiante(dto);
+  matricular(@Body() dto: MatricularEstudianteDto, @Req() peticion: any) {
+    const payload =
+      peticion.user.rol === RolUsuario.ESTUDIANTE
+        ? { ...dto, estudianteId: peticion.user.usuarioId }
+        : dto;
+    return this.academicoService.matricularEstudiante(payload);
   }
 
   @Get('mi-horario')

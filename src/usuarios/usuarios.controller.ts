@@ -2,13 +2,14 @@ import {
   Body,
   Controller,
   Delete,
+  Get,
   Param,
   Patch,
   Post,
-  Req,
+  Query,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { RolUsuario } from '@prisma/client';
 import { JwtAutenticacionGuard } from '../auth/jwt-autenticacion.guard';
 import { Roles } from '../auth/roles.decorador';
@@ -16,6 +17,7 @@ import { RolesGuard } from '../auth/roles.guard';
 import { UsuariosService } from './usuarios.service';
 import { RegistrarPostulanteDto } from './dto/registrar-postulante.dto';
 import { CrearPersonalDto } from './dto/crear-personal.dto';
+import { CambiarEstadoUsuarioDto } from './dto/cambiar-estado-usuario.dto';
 import { EliminarDefinitivoDto } from './dto/eliminar-definitivo.dto';
 
 @ApiTags('Usuarios')
@@ -23,9 +25,9 @@ import { EliminarDefinitivoDto } from './dto/eliminar-definitivo.dto';
 export class UsuariosController {
   constructor(private readonly usuariosService: UsuariosService) {}
 
-  @Post('postulantes/registro')
+  @Post('postulantes')
   @ApiOperation({
-    summary: 'Registro publico de postulante (queda pendiente de aprobacion)',
+    summary: 'Registrar postulante e iniciar prematrícula semestral',
   })
   registrarPostulante(@Body() dto: RegistrarPostulanteDto) {
     return this.usuariosService.registrarPostulante(dto);
@@ -36,21 +38,46 @@ export class UsuariosController {
   @UseGuards(JwtAutenticacionGuard, RolesGuard)
   @Roles(RolUsuario.RECTOR, RolUsuario.COORDINADOR)
   @ApiOperation({
-    summary: 'Crear cuentas para RECTOR, COORDINADOR o MAESTRO',
+    summary: 'Crear personal administrativo o docente (RECTOR / COORDINADOR)',
   })
-  crearPersonal(@Body() dto: CrearPersonalDto, @Req() peticion: any) {
-    return this.usuariosService.crearPersonal(dto, peticion.user.rol);
+  crearPersonal(@Body() dto: CrearPersonalDto) {
+    return this.usuariosService.crearPersonal(dto, RolUsuario.RECTOR);
+  }
+
+  @Get()
+  @ApiBearerAuth()
+  @UseGuards(JwtAutenticacionGuard, RolesGuard)
+  @Roles(RolUsuario.RECTOR, RolUsuario.COORDINADOR)
+  @ApiQuery({ name: 'rol', enum: RolUsuario, required: false })
+  @ApiOperation({ summary: 'Listar usuarios (opcionalmente filtrado por rol)' })
+  listarUsuarios(@Query('rol') rol?: RolUsuario) {
+    return this.usuariosService.listarUsuarios(rol);
   }
 
   @Patch(':id/aprobar-ingreso')
   @ApiBearerAuth()
   @UseGuards(JwtAutenticacionGuard, RolesGuard)
-  @Roles(RolUsuario.RECTOR, RolUsuario.COORDINADOR)
+  @Roles(RolUsuario.RECTOR)
   @ApiOperation({
-    summary: 'Aprobar ingreso del estudiante si tiene matricula pagada o completa',
+    summary: 'Aprobar ingreso de postulante con matrícula semestral pagada',
   })
   aprobarIngreso(@Param('id') id: string) {
     return this.usuariosService.aprobarIngresoEstudiante(id);
+  }
+
+  @Patch(':id/estado')
+  @ApiBearerAuth()
+  @UseGuards(JwtAutenticacionGuard, RolesGuard)
+  @Roles(RolUsuario.RECTOR)
+  @ApiOperation({ summary: 'Cambiar estado operativo entre ACTIVO e INACTIVO' })
+  cambiarEstado(
+    @Param('id') id: string,
+    @Body() dto: CambiarEstadoUsuarioDto,
+  ) {
+    return this.usuariosService.cambiarEstadoOperativo(
+      id,
+      dto.estadoOperativo,
+    );
   }
 
   @Delete(':id/definitivo')

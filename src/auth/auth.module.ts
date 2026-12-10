@@ -2,21 +2,20 @@ import { Module } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
 import { AuthService } from './auth.service';
+import { AuthController } from './auth.controller';
 import { JwtEstrategia } from './jwt.estrategia';
-import { JwtAutenticacionGuard } from './jwt-autenticacion.guard';
-import { RolesGuard } from './roles.guard';
+import { EstadoActivoGuard } from './estado-activo.guard';
 
 @Module({
   imports: [
-    PassportModule.register({ defaultStrategy: 'jwt' }),
+    PassportModule,
     JwtModule.register({
-      secret: process.env.JWT_SECRETO || 'clave_secreta_segura_sgaf',
-      signOptions: {
-        expiresIn: (process.env.JWT_EXPIRACION || '1d') as any,
-      },
+      secret: process.env.JWT_SECRET || 'secreto_sgaf_2026',
+      signOptions: { expiresIn: '12h' },
     }),
   ],
-  providers: [AuthService, JwtEstrategia, JwtAutenticacionGuard, RolesGuard],
-  exports: [AuthService, JwtAutenticacionGuard, RolesGuard, JwtModule],
+  controllers: [AuthController],
+  providers: [AuthService, JwtEstrategia, EstadoActivoGuard],
+  exports: [AuthService, EstadoActivoGuard],
 })
 export class AuthModule {}

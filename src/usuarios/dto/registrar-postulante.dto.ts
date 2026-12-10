@@ -1,7 +1,8 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsEmail,
   IsNotEmpty,
+  IsOptional,
   IsString,
   MinLength,
 } from 'class-validator';
@@ -32,7 +33,7 @@ export class RegistrarPostulanteDto {
   @IsNotEmpty()
   direccion: string;
 
-  @ApiProperty({ example: 'OCTAVO' })
+  @ApiProperty({ example: 'SEMESTRE_1' })
   @IsString()
   @IsNotEmpty()
   grado: string;
@@ -51,4 +52,19 @@ export class RegistrarPostulanteDto {
   @IsString()
   @IsNotEmpty()
   telefonoAcudiente: string;
+
+  @ApiProperty({ example: 'https://docs.ejemplo.com/cedula-carlos.pdf' })
+  @IsString()
+  @IsNotEmpty()
+  copiaDocumentoId: string;
+
+  @ApiProperty({ example: 'https://docs.ejemplo.com/recibo-servicios.pdf' })
+  @IsString()
+  @IsNotEmpty()
+  comprobanteDireccion: string;
+
+  @ApiPropertyOptional({ example: 'https://docs.ejemplo.com/certificado-notas.pdf' })
+  @IsOptional()
+  @IsString()
+  certificadoNotas?: string;
 }

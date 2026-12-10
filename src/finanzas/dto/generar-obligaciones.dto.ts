@@ -1,5 +1,14 @@
-import { ApiProperty } from '@nestjs/swagger';
-import { IsInt, IsNumber, IsUUID, Min } from 'class-validator';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import {
+  IsIn,
+  IsInt,
+  IsNumber,
+  IsOptional,
+  IsUUID,
+  Min,
+} from 'class-validator';
+
+export type TipoSemestreDto = 'SEMESTRE_A' | 'SEMESTRE_B';
 
 export class GenerarObligacionesDto {
   @ApiProperty()
@@ -11,13 +20,28 @@ export class GenerarObligacionesDto {
   @Min(2020)
   anioEscolar: number;
 
-  @ApiProperty({ example: 250000 })
-  @IsNumber()
-  @Min(0)
-  montoMatricula: number;
+  @ApiPropertyOptional({
+    enum: ['SEMESTRE_A', 'SEMESTRE_B'],
+    example: 'SEMESTRE_A',
+    default: 'SEMESTRE_A',
+  })
+  @IsOptional()
+  @IsIn(['SEMESTRE_A', 'SEMESTRE_B'])
+  tipoSemestre?: TipoSemestreDto;
 
-  @ApiProperty({ example: 180000 })
+  @ApiPropertyOptional({ example: 500000, default: 500000 })
+  @IsOptional()
   @IsNumber()
   @Min(0)
-  mensualidadBase: number;
+  montoMatricula?: number;
+
+  @ApiPropertyOptional({
+    example: 300000,
+    description:
+      'Si no se envía, se calcula como (totalCreditosInscritos * 100000) / 4',
+  })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  mensualidadBase?: number;
 }

@@ -8,6 +8,7 @@ import {
 import {
   ConceptoObligacion,
   EstadoOperativo,
+  EstadoValidacionPago,
   RolUsuario,
 } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
@@ -15,49 +16,81 @@ import { PrismaService } from '../prisma/prisma.service';
 import { RegistrarPostulanteDto } from './dto/registrar-postulante.dto';
 import { CrearPersonalDto } from './dto/crear-personal.dto';
 
+export type TipoSemestre = 'SEMESTRE_A' | 'SEMESTRE_B';
+
+export const TipoSemestre = {
+  SEMESTRE_A: 'SEMESTRE_A' as TipoSemestre,
+  SEMESTRE_B: 'SEMESTRE_B' as TipoSemestre,
+};
+
+const VALOR_MATRICULA_SEMESTRAL = 500000;
+
 @Injectable()
 export class UsuariosService {
   constructor(private readonly prisma: PrismaService) {}
+
+  private obtenerSemestreActual(fecha: Date = new Date()): {
+    tipoSemestre: TipoSemestre;
+    mesMatricula: number;
+    fechaVencimientoMatricula: Date;
+  } {
+    const anio = fecha.getFullYear();
+    const mes = fecha.getMonth() + 1;
+
+    if (mes <= 6) {
+      return {
+        tipoSemestre: TipoSemestre.SEMESTRE_A,
+        mesMatricula: 1,
+        fechaVencimientoMatricula: new Date(`${anio}-01-07T23:59:59.000Z`),
+      };
+    }
+
+    return {
+      tipoSemestre: TipoSemestre.SEMESTRE_B,
+      mesMatricula: 7,
+      fechaVencimientoMatricula: new Date(`${anio}-07-07T23:59:59.000Z`),
+    };
+  }
 
   async registrarPostulante(dto: RegistrarPostulanteDto) {
     const existeCorreo = await this.prisma.usuario.findUnique({
       where: { correo: dto.correo },
     });
     if (existeCorreo) {
-      throw new ConflictException('El correo ya esta registrado');
+      throw new ConflictException('El correo ya se encuentra registrado');
     }
 
-    const existeCodigo = await this.prisma.perfilEstudiante.findUnique({
-      where: { codigoMatricula: dto.codigoMatricula },
-    });
-    if (existeCodigo) {
-      throw new ConflictException('El codigo de matricula ya existe');
+    if (!dto.copiaDocumentoId || !dto.comprobanteDireccion) {
+      throw new BadRequestException(
+        'Debes adjuntar copiaDocumentoId y comprobanteDireccion para iniciar la prematrícula',
+      );
     }
 
     const passwordHash = await bcrypt.hash(dto.contrasena, 10);
     const anioActual = new Date().getFullYear();
-    const fechaVencimientoInicial = new Date(anioActual, 1, 7);
+    const { tipoSemestre, mesMatricula, fechaVencimientoMatricula } =
+      this.obtenerSemestreActual();
 
-    return this.prisma.$transaction(async (tx) => {
-      const usuario = await tx.usuario.create({
+    const usuario = await this.prisma.$transaction(async (tx) => {
+      const creado = await tx.usuario.create({
         data: {
-          correo: dto.correo,
-          passwordHash,
           nombreCompleto: dto.nombreCompleto,
+          correo: dto.correo,
           telefono: dto.telefono,
-          direccion: dto.direccion,
+          passwordHash,
           rol: RolUsuario.ESTUDIANTE,
           estadoOperativo: EstadoOperativo.PENDIENTE_APROBACION,
           perfilEstudiante: {
             create: {
-              codigoMatricula: dto.codigoMatricula,
               grado: dto.grado,
+              codigoMatricula: `PRE-${anioActual}-${Date.now()}`,
               matriculaCompleta: false,
-              nombreAcudiente: dto.nombreAcudiente,
-              telefonoAcudiente: dto.telefonoAcudiente,
-            },
+              copiaDocumentoId: dto.copiaDocumentoId,
+              comprobanteDireccion: dto.comprobanteDireccion,
+              certificadoNotas: dto.certificadoNotas ?? null,
+            } as never,
           },
-        },
+        } as any,
         include: {
           perfilEstudiante: true,
         },
@@ -65,37 +98,53 @@ export class UsuariosService {
 
       await tx.obligacionFinanciera.create({
         data: {
-          estudianteId: usuario.id,
+          estudianteId: creado.id,
           anioEscolar: anioActual,
-          mesCobro: null,
-          concepto: ConceptoObligacion.MATRICULA_ANUAL,
-          montoBase: 250000,
-          fechaVencimiento: fechaVencimientoInicial,
+          mesCobro: mesMatricula,
+          concepto: ConceptoObligacion.MATRICULA,
+          montoBase: VALOR_MATRICULA_SEMESTRAL,
+          fechaVencimiento: fechaVencimientoMatricula,
         },
       });
 
-      const { passwordHash: _, ...sinClave } = usuario;
-      return {
-        mensaje:
-          'Postulacion registrada. Queda pendiente de aprobacion y validacion de matricula',
-        usuario: sinClave,
-      };
+      return creado;
     });
+
+    const { passwordHash: _, ...sinClave } = usuario;
+    return {
+      mensaje:
+        'Prematrícula registrada en estado PENDIENTE_APROBACION. Inicia sesión para consultar y pagar la matrícula semestral de $500.000 COP.',
+      tipoSemestre,
+      usuario: sinClave,
+    };
   }
 
   async crearPersonal(dto: CrearPersonalDto, rolSolicitante: RolUsuario) {
-    if (dto.rol === RolUsuario.ESTUDIANTE) {
-      throw new BadRequestException(
-        'Los estudiantes se registran por el portal de postulantes',
+    if (
+      dto.rol === RolUsuario.RECTOR &&
+      rolSolicitante !== RolUsuario.RECTOR
+    ) {
+      throw new ForbiddenException(
+        'Solo el RECTOR puede crear otro usuario con rol RECTOR',
       );
     }
 
     if (
       rolSolicitante === RolUsuario.COORDINADOR &&
-      dto.rol === RolUsuario.RECTOR
+      dto.rol !== RolUsuario.MAESTRO
     ) {
       throw new ForbiddenException(
-        'El coordinador no puede crear cuentas de rector',
+        'El COORDINADOR solo puede crear usuarios con rol MAESTRO',
+      );
+    }
+
+    if (
+      dto.rol !== RolUsuario.RECTOR &&
+      dto.rol !== RolUsuario.COORDINADOR &&
+      dto.rol !== RolUsuario.MAESTRO
+    ) {
+      throw new BadRequestException(
+        'El rol de personal debe ser RECTOR, COORDINADOR o MAESTRO',
       );
     }
 
@@ -103,41 +152,20 @@ export class UsuariosService {
       where: { correo: dto.correo },
     });
     if (existeCorreo) {
-      throw new ConflictException('El correo ya esta registrado');
-    }
-
-    if (dto.rol === RolUsuario.MAESTRO) {
-      if (!dto.especialidad || !dto.fechaContratacion) {
-        throw new BadRequestException(
-          'El maestro requiere especialidad y fechaContratacion',
-        );
-      }
+      throw new ConflictException('El correo ya se encuentra registrado');
     }
 
     const passwordHash = await bcrypt.hash(dto.contrasena, 10);
 
     const usuario = await this.prisma.usuario.create({
       data: {
-        correo: dto.correo,
-        passwordHash,
         nombreCompleto: dto.nombreCompleto,
+        correo: dto.correo,
         telefono: dto.telefono,
-        direccion: dto.direccion,
+        passwordHash,
         rol: dto.rol,
         estadoOperativo: EstadoOperativo.ACTIVO,
-        perfilDocente:
-          dto.rol === RolUsuario.MAESTRO
-            ? {
-                create: {
-                  especialidad: dto.especialidad!,
-                  fechaContratacion: new Date(dto.fechaContratacion!),
-                },
-              }
-            : undefined,
-      },
-      include: {
-        perfilDocente: true,
-      },
+      } as any,
     });
 
     const { passwordHash: _, ...sinClave } = usuario;
@@ -151,7 +179,7 @@ export class UsuariosService {
         perfilEstudiante: true,
         obligaciones: {
           where: {
-            concepto: ConceptoObligacion.MATRICULA_ANUAL,
+            concepto: ConceptoObligacion.MATRICULA,
           },
           include: {
             pagos: true,
@@ -160,35 +188,80 @@ export class UsuariosService {
       },
     });
 
+    if (
+      !usuario ||
+      usuario.rol !== RolUsuario.ESTUDIANTE ||
+      !usuario.perfilEstudiante
+    ) {
+      throw new NotFoundException('Estudiante no encontrado');
+    }
+
+    const perfilDoc = usuario.perfilEstudiante as {
+      copiaDocumentoId?: string | null;
+      comprobanteDireccion?: string | null;
+    };
+
+    if (!perfilDoc.copiaDocumentoId || !perfilDoc.comprobanteDireccion) {
+      throw new BadRequestException(
+        'Faltan documentos obligatorios: copiaDocumentoId y comprobanteDireccion',
+      );
+    }
+
+    const tieneMatriculaPagada = usuario.obligaciones.some((ob) =>
+      ob.pagos.some(
+        (p) =>
+          p.pagoVerificado &&
+          p.estadoValidacion === EstadoValidacionPago.APROBADO,
+      ),
+    );
+
+    if (!tieneMatriculaPagada) {
+      throw new BadRequestException(
+        'El estudiante aún no ha pagado la matrícula semestral de $500.000 COP',
+      );
+    }
+
+    const actualizado = await this.prisma.$transaction(async (tx) => {
+      await tx.perfilEstudiante.update({
+        where: { usuarioId: estudianteId },
+        data: { matriculaCompleta: true },
+      });
+
+      return tx.usuario.update({
+        where: { id: estudianteId },
+        data: { estadoOperativo: EstadoOperativo.ACTIVO },
+        include: { perfilEstudiante: true },
+      });
+    });
+
+    const { passwordHash: _, ...sinClave } = actualizado;
+    return sinClave;
+  }
+
+  async cambiarEstadoOperativo(
+    estudianteId: string,
+    nuevoEstado: EstadoOperativo,
+  ) {
+    const usuario = await this.prisma.usuario.findUnique({
+      where: { id: estudianteId },
+    });
+
     if (!usuario || usuario.rol !== RolUsuario.ESTUDIANTE) {
       throw new NotFoundException('Estudiante no encontrado');
     }
 
-    const tieneMatriculaPagada = usuario.obligaciones.some((ob) =>
-      ob.pagos.some((p) => p.pagoVerificado && p.estadoValidacion === 'APROBADO'),
-    );
-
-    const documentosOk = Boolean(usuario.perfilEstudiante?.matriculaCompleta);
-
-    if (!tieneMatriculaPagada && !documentosOk) {
+    if (
+      nuevoEstado !== EstadoOperativo.ACTIVO &&
+      nuevoEstado !== EstadoOperativo.INACTIVO
+    ) {
       throw new BadRequestException(
-        'No se puede aprobar el ingreso: falta pago de matricula verificado o matriculaCompleta en true',
+        'Solo se permite cambiar manualmente entre ACTIVO e INACTIVO',
       );
     }
 
     const actualizado = await this.prisma.usuario.update({
       where: { id: estudianteId },
-      data: {
-        estadoOperativo: EstadoOperativo.ACTIVO,
-        perfilEstudiante: {
-          update: {
-            matriculaCompleta: true,
-          },
-        },
-      },
-      include: {
-        perfilEstudiante: true,
-      },
+      data: { estadoOperativo: nuevoEstado },
     });
 
     const { passwordHash: _, ...sinClave } = actualizado;
@@ -197,7 +270,7 @@ export class UsuariosService {
 
   async solicitarBorradoDefinitivo(
     usuarioId: string,
-    confirmado: boolean,
+    confirmarBorradoDefinitivo: boolean,
   ) {
     const usuario = await this.prisma.usuario.findUnique({
       where: { id: usuarioId },
@@ -207,12 +280,12 @@ export class UsuariosService {
       throw new NotFoundException('Usuario no encontrado');
     }
 
-    if (!confirmado) {
+    if (!confirmarBorradoDefinitivo) {
       return {
         requiereConfirmacion: true,
         alerta:
-          'Esta seguro de borrar definitivamente este registro? Esta accion no se puede deshacer y eliminara datos asociados.',
-        usuarioId,
+          'Esta acción eliminará permanentemente el registro del usuario y sus datos asociados. Envía confirmarBorradoDefinitivo: true para ejecutarlo.',
+        usuarioId: usuario.id,
       };
     }
 
@@ -221,9 +294,19 @@ export class UsuariosService {
     });
 
     return {
-      eliminadoDefinitivamente: true,
-      usuarioId,
-      mensaje: 'Registro eliminado de forma permanente por el rector',
+      eliminado: true,
+      usuarioId: usuario.id,
+      mensaje: 'Usuario eliminado definitivamente',
     };
+  }
+
+  async listarUsuarios(rol?: RolUsuario) {
+    const usuarios = await this.prisma.usuario.findMany({
+      where: rol ? { rol } : undefined,
+      include: { perfilEstudiante: true },
+      orderBy: { creadoEn: 'desc' },
+    });
+
+    return usuarios.map(({ passwordHash: _, ...rest }) => rest);
   }
 }

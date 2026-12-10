@@ -23,14 +23,14 @@ import { RegistrarPagoDto } from './dto/registrar-pago.dto';
 export class FinanzasController {
   constructor(private readonly finanzasService: FinanzasService) {}
 
-  @Post('obligaciones/plan-anual')
+  @Post('obligaciones/plan-semestral')
   @Roles(RolUsuario.RECTOR)
   @ApiOperation({
     summary:
-      'Generar matricula anual + 10 mensualidades (feb-jun, ago-dic; julio sin cobro)',
+      'Generar matricula semestral ($500.000 COP) + 4 cuotas de creditos (Semestre A: feb-may; Semestre B: ago-nov)',
   })
-  generarPlanAnual(@Body() dto: GenerarObligacionesDto) {
-    return this.finanzasService.generarPlanAnualEstudiante(dto);
+  generarPlanSemestral(@Body() dto: GenerarObligacionesDto) {
+    return this.finanzasService.generarPlanSemestralEstudiante(dto);
   }
 
   @Get('mi-estado')

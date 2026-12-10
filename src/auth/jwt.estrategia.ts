@@ -1,12 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
-import { RolUsuario } from '@prisma/client';
+import { EstadoOperativo, RolUsuario } from '@prisma/client';
 
 export interface CargaTokenJwt {
   sub: string;
   correo: string;
   rol: RolUsuario;
+  estadoOperativo?: EstadoOperativo;
 }
 
 @Injectable()
@@ -25,6 +26,7 @@ export class JwtEstrategia extends PassportStrategy(Strategy) {
       usuarioId: carga.sub,
       correo: carga.correo,
       rol: carga.rol,
+      estadoOperativo: carga.estadoOperativo,
     };
   }
 }

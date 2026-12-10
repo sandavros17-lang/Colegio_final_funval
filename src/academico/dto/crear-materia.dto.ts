@@ -1,5 +1,13 @@
-import { ApiProperty } from '@nestjs/swagger';
-import { IsNotEmpty, IsNumber, IsString, Min } from 'class-validator';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import {
+  IsIn,
+  IsInt,
+  IsNotEmpty,
+  IsNumber,
+  IsOptional,
+  IsString,
+  Min,
+} from 'class-validator';
 
 export class CrearMateriaDto {
   @ApiProperty({ example: 'MAT-801' })
@@ -12,18 +20,26 @@ export class CrearMateriaDto {
   @IsNotEmpty()
   nombre: string;
 
-  @ApiProperty({ example: 'OCTAVO' })
+  @ApiProperty({ example: 'SEMESTRE_A' })
   @IsString()
   @IsNotEmpty()
   grado: string;
 
-  @ApiProperty({ example: 250000 })
-  @IsNumber()
-  @Min(0)
-  matriculaAnual: number;
+  @ApiPropertyOptional({ example: 3, enum: [2, 3, 4], default: 3 })
+  @IsOptional()
+  @IsInt()
+  @IsIn([2, 3, 4])
+  creditos?: number;
 
-  @ApiProperty({ example: 180000 })
+  @ApiPropertyOptional({ example: 500000 })
+  @IsOptional()
   @IsNumber()
   @Min(0)
-  mensualidadGrado: number;
+  matriculaAnual?: number;
+
+  @ApiPropertyOptional({ example: 300000 })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  mensualidadGrado?: number;
 }

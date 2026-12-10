@@ -20,6 +20,11 @@ enum EstadoOperativo {
   INACTIVO
 }
 
+enum TipoSemestre {
+  SEMESTRE_A
+  SEMESTRE_B
+}
+
 enum CategoriaActividad {
   TAREA
   EXAMEN
@@ -47,8 +52,8 @@ enum EstadoMatricula {
 }
 
 enum ConceptoObligacion {
-  MATRICULA_ANUAL
-  MENSUALIDAD
+  MATRICULA
+  CUOTA_MENSUAL
   OTRO
 }
 
@@ -83,28 +88,31 @@ model Usuario {
   creadoEn        DateTime        @default(now()) @map("creado_en")
   actualizadoEn   DateTime        @updatedAt @map("actualizado_en")
 
-  perfilEstudiante      PerfilEstudiante?
-  perfilDocente         PerfilDocente?
-  gruposImpartidos      Grupo[]                 @relation("MaestroGrupos")
-  matriculas            Matricula[]
-  obligaciones          ObligacionFinanciera[]
-  pagosVerificados      Pago[]                  @relation("VerificadorPagos")
-  entregas              Entrega[]
-  notasIngresadas       Entrega[]               @relation("NotaIngresadaPor")
-  notasAjustadas        Entrega[]               @relation("NotaAjustadaPor")
-  notasEliminadas       Entrega[]               @relation("NotaEliminadaPor")
-  registrosAuditoria    RegistroAuditoria[]     @relation("AutorAuditoria")
+  perfilEstudiante   PerfilEstudiante?
+  perfilDocente      PerfilDocente?
+  gruposImpartidos   Grupo[]              @relation("MaestroGrupos")
+  matriculas         Matricula[]
+  obligaciones       ObligacionFinanciera[]
+  pagosVerificados   Pago[]               @relation("VerificadorPagos")
+  entregas           Entrega[]
+  notasIngresadas    Entrega[]            @relation("NotaIngresadaPor")
+  notasAjustadas     Entrega[]            @relation("NotaAjustadaPor")
+  notasEliminadas    Entrega[]            @relation("NotaEliminadaPor")
+  registrosAuditoria RegistroAuditoria[]  @relation("AutorAuditoria")
 
   @@map("usuarios")
 }
 
 model PerfilEstudiante {
-  usuarioId         String  @id @map("usuario_id")
-  codigoMatricula   String  @unique @map("codigo_matricula")
-  grado             String
-  matriculaCompleta Boolean @default(false) @map("matricula_completa")
-  nombreAcudiente   String  @map("nombre_acudiente")
-  telefonoAcudiente String  @map("telefono_acudiente")
+  usuarioId          String  @id @map("usuario_id")
+  codigoMatricula    String  @unique @map("codigo_matricula")
+  grado              String
+  matriculaCompleta  Boolean @default(false) @map("matricula_completa")
+  nombreAcudiente    String  @map("nombre_acudiente")
+  telefonoAcudiente  String  @map("telefono_acudiente")
+  copiaDocumentoId   String? @map("copia_documento_id")
+  comprobanteDireccion String? @map("comprobante_direccion")
+  certificadoNotas   String? @map("certificado_notas")
 
   usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
 
@@ -122,13 +130,15 @@ model PerfilDocente {
 }
 
 model PeriodoAcademico {
-  id          String   @id @default(uuid())
-  anioEscolar Int      @map("anio_escolar")
-  numeroPeriodo Int    @map("numero_periodo")
-  nombre      String
-  fechaInicio DateTime @map("fecha_inicio")
-  fechaFin    DateTime @map("fecha_fin")
-  activo      Boolean  @default(false)
+  id            String       @id @default(uuid())
+  anioEscolar   Int          @map("anio_escolar")
+  numeroPeriodo Int          @map("numero_periodo")
+  tipoSemestre  TipoSemestre @default(SEMESTRE_A) @map("tipo_semestre")
+  nombre        String
+  fechaInicio   DateTime     @map("fecha_inicio")
+  fechaFin      DateTime     @map("fecha_fin")
+  activo        Boolean      @default(false)
+  maxCreditos   Int          @default(20) @map("max_creditos")
 
   grupos Grupo[]
 
@@ -137,12 +147,14 @@ model PeriodoAcademico {
 }
 
 model Materia {
-  id                  String  @id @default(uuid())
-  codigo              String  @unique
-  nombre              String
-  grado               String
-  matriculaAnual      Decimal @map("matricula_anual") @db.Decimal(12, 2)
-  mensualidadGrado    Decimal @map("mensualidad_grado") @db.Decimal(12, 2)
+  id               String  @id @default(uuid())
+  codigo           String  @unique
+  nombre           String
+  grado            String
+  creditos         Int     @default(3)
+  costoPorCredito  Decimal @default(100000) @map("costo_por_credito") @db.Decimal(12, 2)
+  matriculaAnual   Decimal @default(500000) @map("matricula_anual") @db.Decimal(12, 2)
+  mensualidadGrado Decimal @default(0) @map("mensualidad_grado") @db.Decimal(12, 2)
 
   grupos Grupo[]
 
@@ -150,12 +162,12 @@ model Materia {
 }
 
 model Grupo {
-  id            String @id @default(uuid())
-  periodoId     String @map("periodo_id")
-  materiaId     String @map("materia_id")
-  maestroId     String @map("maestro_id")
-  codigoGrupo   String @map("codigo_grupo")
-  cupoMaximo    Int    @default(25) @map("cupo_maximo")
+  id          String @id @default(uuid())
+  periodoId   String @map("periodo_id")
+  materiaId   String @map("materia_id")
+  maestroId   String @map("maestro_id")
+  codigoGrupo String @map("codigo_grupo")
+  cupoMaximo  Int    @default(25) @map("cupo_maximo")
 
   periodo        PeriodoAcademico @relation(fields: [periodoId], references: [id])
   materia        Materia          @relation(fields: [materiaId], references: [id])
@@ -200,7 +212,9 @@ model ObligacionFinanciera {
   id               String             @id @default(uuid())
   estudianteId     String             @map("estudiante_id")
   anioEscolar      Int                @map("anio_escolar")
+  tipoSemestre     TipoSemestre?      @map("tipo_semestre")
   mesCobro         Int?               @map("mes_cobro")
+  numeroCuota      Int?               @map("numero_cuota")
   concepto         ConceptoObligacion
   montoBase        Decimal            @map("monto_base") @db.Decimal(12, 2)
   fechaVencimiento DateTime           @map("fecha_vencimiento")
@@ -248,42 +262,42 @@ model Tarea {
 }
 
 model Entrega {
-  id               String    @id @default(uuid())
-  tareaId          String    @map("tarea_id")
-  estudianteId     String    @map("estudiante_id")
-  contenidoTexto   String?   @map("contenido_texto")
-  urlEnlace        String?   @map("url_enlace")
-  urlArchivo       String?   @map("url_archivo")
-  calificacion     Decimal   @default(0.0) @map("calificacion") @db.Decimal(3, 1)
-  retroalimentacion String?
-  activo           Boolean   @default(true)
-  entregadoEn      DateTime  @default(now()) @map("entregado_en")
-  notaIngresadaPorId String? @map("nota_ingresada_por_id")
-  notaIngresadaEn  DateTime? @map("nota_ingresada_en")
-  notaAjustadaPorId String?  @map("nota_ajustada_por_id")
-  notaAjustadaEn   DateTime? @map("nota_ajustada_en")
-  eliminadoPorId   String?   @map("eliminado_por_id")
-  eliminadoEn      DateTime? @map("eliminado_en")
+  id                 String    @id @default(uuid())
+  tareaId            String    @map("tarea_id")
+  estudianteId       String    @map("estudiante_id")
+  contenidoTexto     String?   @map("contenido_texto")
+  urlEnlace          String?   @map("url_enlace")
+  urlArchivo         String?   @map("url_archivo")
+  calificacion       Decimal   @default(0.0) @map("calificacion") @db.Decimal(3, 1)
+  retroalimentacion  String?
+  activo             Boolean   @default(true)
+  entregadoEn        DateTime  @default(now()) @map("entregado_en")
+  notaIngresadaPorId String?   @map("nota_ingresada_por_id")
+  notaIngresadaEn    DateTime? @map("nota_ingresada_en")
+  notaAjustadaPorId  String?   @map("nota_ajustada_por_id")
+  notaAjustadaEn     DateTime? @map("nota_ajustada_en")
+  eliminadoPorId     String?   @map("eliminado_por_id")
+  eliminadoEn        DateTime? @map("eliminado_en")
 
-  tarea           Tarea    @relation(fields: [tareaId], references: [id], onDelete: Cascade)
-  estudiante      Usuario  @relation(fields: [estudianteId], references: [id])
+  tarea            Tarea    @relation(fields: [tareaId], references: [id], onDelete: Cascade)
+  estudiante       Usuario  @relation(fields: [estudianteId], references: [id])
   notaIngresadaPor Usuario? @relation("NotaIngresadaPor", fields: [notaIngresadaPorId], references: [id])
-  notaAjustadaPor Usuario?  @relation("NotaAjustadaPor", fields: [notaAjustadaPorId], references: [id])
-  eliminadoPor    Usuario?  @relation("NotaEliminadaPor", fields: [eliminadoPorId], references: [id])
+  notaAjustadaPor  Usuario? @relation("NotaAjustadaPor", fields: [notaAjustadaPorId], references: [id])
+  eliminadoPor     Usuario? @relation("NotaEliminadaPor", fields: [eliminadoPorId], references: [id])
 
   @@unique([tareaId, estudianteId])
   @@map("entregas")
 }
 
 model RegistroAuditoria {
-  id           String   @id @default(uuid())
-  usuarioId    String?  @map("usuario_id")
-  metodoHttp   String   @map("metodo_http")
-  ruta         String
-  entidad      String?
-  registroId   String?  @map("registro_id")
-  detalle      String?
-  creadoEn     DateTime @default(now()) @map("creado_en")
+  id         String   @id @default(uuid())
+  usuarioId  String?  @map("usuario_id")
+  metodoHttp String   @map("metodo_http")
+  ruta       String
+  entidad    String?
+  registroId String?  @map("registro_id")
+  detalle    String?
+  creadoEn   DateTime @default(now()) @map("creado_en")
 
   usuario Usuario? @relation("AutorAuditoria", fields: [usuarioId], references: [id])
 

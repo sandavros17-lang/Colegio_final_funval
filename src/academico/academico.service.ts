@@ -1,130 +1,141 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import {
+  DiaSemana,
   EstadoMatricula,
-  EstadoObligacion,
+  EstadoOperativo,
   FranjaHoraria,
   RolUsuario,
+  TipoSemestre,
 } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { ActualizarFechasPeriodoDto } from './dto/actualizar-fechas-periodo.dto';
-import { CrearMateriaDto } from './dto/crear-materia.dto';
-import { CrearGrupoDto } from './dto/crear-grupo.dto';
 import { AsignarBloqueHorarioDto } from './dto/asignar-bloque-horario.dto';
+import { CrearGrupoDto } from './dto/crear-grupo.dto';
+import { CrearMateriaDto } from './dto/crear-materia.dto';
 import { MatricularEstudianteDto } from './dto/matricular-estudiante.dto';
 
-const FRANJAS_HORARIAS: Record<
-  FranjaHoraria,
-  { horaInicio: string; horaFin: string }
-> = {
-  [FranjaHoraria.BLOQUE_0730_0930]: {
-    horaInicio: '07:30',
-    horaFin: '09:30',
-  },
-  [FranjaHoraria.BLOQUE_1000_1200]: {
-    horaInicio: '10:00',
-    horaFin: '12:00',
-  },
-};
+const MAX_CREDITOS_SEMESTRE = 20;
+const MAX_ESTUDIANTES_POR_GRUPO = 25;
+const VALOR_CREDITO_COP = 100000;
 
 @Injectable()
 export class AcademicoService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async inicializarCuatroPeriodos(anioEscolar: number) {
-    const existentes = await this.prisma.periodoAcademico.findMany({
-      where: { anioEscolar },
-    });
+  private resolverFranjaHoraria(franjaHoraria: FranjaHoraria): {
+    horaInicio: string;
+    horaFin: string;
+  } {
+    if (franjaHoraria === FranjaHoraria.BLOQUE_0730_0930) {
+      return { horaInicio: '07:30', horaFin: '09:30' };
+    }
+    if (franjaHoraria === FranjaHoraria.BLOQUE_1000_1200) {
+      return { horaInicio: '10:00', horaFin: '12:00' };
+    }
+    throw new BadRequestException(
+      'Franja horaria invalida. Solo se permiten BLOQUE_0730_0930 y BLOQUE_1000_1200',
+    );
+  }
 
-    if (existentes.length > 0) {
-      return existentes;
+  async inicializarSemestres(anio: number, maxCreditosPorPeriodo?: number) {
+    const maxCreditos = maxCreditosPorPeriodo ?? MAX_CREDITOS_SEMESTRE;
+
+    if (maxCreditos > MAX_CREDITOS_SEMESTRE) {
+      throw new BadRequestException(
+        `El limite maximo por semestre es de ${MAX_CREDITOS_SEMESTRE} creditos`,
+      );
     }
 
-    const definiciones = [
+    const semestres = [
       {
+        anioEscolar: anio,
         numeroPeriodo: 1,
-        nombre: `Periodo 1 - ${anioEscolar}`,
-        fechaInicio: new Date(`${anioEscolar}-01-26T00:00:00.000Z`),
-        fechaFin: new Date(`${anioEscolar}-04-03T23:59:59.000Z`),
+        tipoSemestre: TipoSemestre.SEMESTRE_A,
+        nombre: `Semestre A ${anio} (Ene - Jun)`,
+        fechaInicio: new Date(`${anio}-01-01T00:00:00.000Z`),
+        fechaFin: new Date(`${anio}-06-30T23:59:59.000Z`),
         activo: true,
+        maxCreditos,
       },
       {
+        anioEscolar: anio,
         numeroPeriodo: 2,
-        nombre: `Periodo 2 - ${anioEscolar}`,
-        fechaInicio: new Date(`${anioEscolar}-04-06T00:00:00.000Z`),
-        fechaFin: new Date(`${anioEscolar}-06-19T23:59:59.000Z`),
+        tipoSemestre: TipoSemestre.SEMESTRE_B,
+        nombre: `Semestre B ${anio} (Jul - Dic)`,
+        fechaInicio: new Date(`${anio}-07-01T00:00:00.000Z`),
+        fechaFin: new Date(`${anio}-12-31T23:59:59.000Z`),
         activo: false,
-      },
-      {
-        numeroPeriodo: 3,
-        nombre: `Periodo 3 - ${anioEscolar}`,
-        fechaInicio: new Date(`${anioEscolar}-07-13T00:00:00.000Z`),
-        fechaFin: new Date(`${anioEscolar}-09-25T23:59:59.000Z`),
-        activo: false,
-      },
-      {
-        numeroPeriodo: 4,
-        nombre: `Periodo 4 - ${anioEscolar}`,
-        fechaInicio: new Date(`${anioEscolar}-09-28T00:00:00.000Z`),
-        fechaFin: new Date(`${anioEscolar}-12-11T23:59:59.000Z`),
-        activo: false,
+        maxCreditos,
       },
     ];
 
-    await this.prisma.$transaction(
-      definiciones.map((item) =>
-        this.prisma.periodoAcademico.create({
+    const creados = [];
+
+    for (const item of semestres) {
+      const existente = await this.prisma.periodoAcademico.findFirst({
+        where: {
+          anioEscolar: anio,
+          numeroPeriodo: item.numeroPeriodo,
+        },
+      });
+
+      if (existente) {
+        const actualizado = await this.prisma.periodoAcademico.update({
+          where: { id: existente.id },
           data: {
-            anioEscolar,
-            numeroPeriodo: item.numeroPeriodo,
+            tipoSemestre: item.tipoSemestre,
             nombre: item.nombre,
             fechaInicio: item.fechaInicio,
             fechaFin: item.fechaFin,
             activo: item.activo,
+            maxCreditos: item.maxCreditos,
           },
-        }),
-      ),
-    );
+        });
+        creados.push(actualizado);
+      } else {
+        const nuevo = await this.prisma.periodoAcademico.create({
+          data: item,
+        });
+        creados.push(nuevo);
+      }
+    }
 
-    return this.prisma.periodoAcademico.findMany({
-      where: { anioEscolar },
-      orderBy: { numeroPeriodo: 'asc' },
-    });
+    return creados;
   }
 
-  async listarPeriodos() {
+  async listarPeriodos(anioEscolar?: number) {
     return this.prisma.periodoAcademico.findMany({
+      where: anioEscolar ? { anioEscolar } : undefined,
       orderBy: [{ anioEscolar: 'desc' }, { numeroPeriodo: 'asc' }],
     });
   }
 
-  async actualizarFechasPeriodo(
-    periodoId: string,
-    dto: ActualizarFechasPeriodoDto,
-  ) {
+  async actualizarFechasPeriodo(id: string, dto: ActualizarFechasPeriodoDto) {
     const periodo = await this.prisma.periodoAcademico.findUnique({
-      where: { id: periodoId },
+      where: { id },
     });
 
     if (!periodo) {
-      throw new NotFoundException('Periodo no encontrado');
+      throw new NotFoundException('Periodo academico no encontrado');
     }
 
     const fechaInicio = new Date(dto.fechaInicio);
     const fechaFin = new Date(dto.fechaFin);
 
-    if (fechaInicio >= fechaFin) {
+    if (fechaFin < fechaInicio) {
       throw new BadRequestException(
-        'La fecha de inicio debe ser anterior a la fecha de fin',
+        'La fecha de fin no puede ser anterior a la fecha de inicio',
       );
     }
 
     return this.prisma.periodoAcademico.update({
-      where: { id: periodoId },
+      where: { id },
       data: {
         fechaInicio,
         fechaFin,
@@ -133,73 +144,63 @@ export class AcademicoService {
   }
 
   async crearMateria(dto: CrearMateriaDto) {
-    const existe = await this.prisma.materia.findUnique({
+    const creditos = dto.creditos ?? 3;
+
+    if (![2, 3, 4].includes(creditos)) {
+      throw new BadRequestException(
+        'Las materias solo pueden tener 2, 3 o 4 creditos academicos',
+      );
+    }
+
+    const existeCodigo = await this.prisma.materia.findUnique({
       where: { codigo: dto.codigo },
     });
-    if (existe) {
-      throw new ConflictException('El codigo de materia ya existe');
+    if (existeCodigo) {
+      throw new ConflictException('Ya existe una materia con ese codigo');
     }
+
+    const costoCalculado = creditos * VALOR_CREDITO_COP;
 
     return this.prisma.materia.create({
       data: {
         codigo: dto.codigo,
         nombre: dto.nombre,
         grado: dto.grado,
-        matriculaAnual: dto.matriculaAnual,
-        mensualidadGrado: dto.mensualidadGrado,
+        creditos,
+        costoPorCredito: VALOR_CREDITO_COP,
+        matriculaAnual: dto.matriculaAnual ?? 500000,
+        mensualidadGrado: dto.mensualidadGrado ?? costoCalculado,
       },
     });
   }
 
   async listarMaterias() {
     return this.prisma.materia.findMany({
-      orderBy: { codigo: 'asc' },
+      orderBy: { nombre: 'asc' },
     });
   }
 
   async crearGrupo(dto: CrearGrupoDto) {
-    const cupoMaximo = dto.cupoMaximo ?? 25;
-    if (cupoMaximo > 25) {
-      throw new BadRequestException('El cupo maximo por grupo es de 25 alumnos');
-    }
+    const [periodo, materia, maestro] = await Promise.all([
+      this.prisma.periodoAcademico.findUnique({ where: { id: dto.periodoId } }),
+      this.prisma.materia.findUnique({ where: { id: dto.materiaId } }),
+      this.prisma.usuario.findUnique({ where: { id: dto.maestroId } }),
+    ]);
 
-    const periodo = await this.prisma.periodoAcademico.findUnique({
-      where: { id: dto.periodoId },
-    });
     if (!periodo) {
       throw new NotFoundException('Periodo academico no encontrado');
     }
-
-    const materia = await this.prisma.materia.findUnique({
-      where: { id: dto.materiaId },
-    });
     if (!materia) {
       throw new NotFoundException('Materia no encontrada');
     }
-
-    const maestro = await this.prisma.usuario.findUnique({
-      where: { id: dto.maestroId },
-    });
     if (!maestro || maestro.rol !== RolUsuario.MAESTRO) {
-      throw new BadRequestException(
-        'El usuario asignado debe tener el rol MAESTRO',
-      );
+      throw new NotFoundException('Docente (MAESTRO) no encontrado');
     }
 
-    const duplicado = await this.prisma.grupo.findUnique({
-      where: {
-        periodoId_materiaId_codigoGrupo: {
-          periodoId: dto.periodoId,
-          materiaId: dto.materiaId,
-          codigoGrupo: dto.codigoGrupo,
-        },
-      },
-    });
-    if (duplicado) {
-      throw new ConflictException(
-        'Ya existe un grupo con ese codigo para esta materia y periodo',
-      );
-    }
+    const cupoMaximo = Math.min(
+      dto.cupoMaximo ?? MAX_ESTUDIANTES_POR_GRUPO,
+      MAX_ESTUDIANTES_POR_GRUPO,
+    );
 
     return this.prisma.grupo.create({
       data: {
@@ -213,22 +214,60 @@ export class AcademicoService {
         materia: true,
         periodo: true,
         maestro: {
-          select: {
-            id: true,
-            nombreCompleto: true,
-            correo: true,
-          },
+          select: { id: true, nombreCompleto: true, correo: true },
         },
+        bloquesHorario: true,
       },
     });
   }
 
+  async listarGrupos(periodoId?: string, materiaId?: string) {
+    return this.prisma.grupo.findMany({
+      where: {
+        ...(periodoId ? { periodoId } : {}),
+        ...(materiaId ? { materiaId } : {}),
+      },
+      include: {
+        materia: true,
+        periodo: true,
+        maestro: {
+          select: { id: true, nombreCompleto: true, correo: true },
+        },
+        bloquesHorario: true,
+        _count: {
+          select: {
+            matriculas: {
+              where: { estado: EstadoMatricula.INSCRITO },
+            },
+          },
+        },
+      },
+      orderBy: { codigoGrupo: 'asc' },
+    });
+  }
+
   async asignarBloqueHorario(dto: AsignarBloqueHorarioDto) {
+    const diasValidos: DiaSemana[] = [
+      DiaSemana.LUNES,
+      DiaSemana.MARTES,
+      DiaSemana.MIERCOLES,
+      DiaSemana.JUEVES,
+      DiaSemana.VIERNES,
+    ];
+
+    if (!diasValidos.includes(dto.diaSemana)) {
+      throw new BadRequestException(
+        'Las clases solo se programan de LUNES a VIERNES',
+      );
+    }
+
+    const { horaInicio, horaFin } = this.resolverFranjaHoraria(
+      dto.franjaHoraria,
+    );
+
     const grupo = await this.prisma.grupo.findUnique({
       where: { id: dto.grupoId },
-      include: {
-        bloquesHorario: true,
-      },
+      include: { bloquesHorario: true },
     });
 
     if (!grupo) {
@@ -237,82 +276,96 @@ export class AcademicoService {
 
     if (grupo.bloquesHorario.length >= 10) {
       throw new BadRequestException(
-        'Cada grupo puede tener maximo 10 bloques de materias a la semana',
+        'El grupo ya alcanzo el maximo de 10 bloques horarios permitidos',
       );
     }
 
-    const choqueMismoGrupo = grupo.bloquesHorario.some(
-      (b) =>
-        b.diaSemana === dto.diaSemana && b.franjaHoraria === dto.franjaHoraria,
+    const cruceMismoGrupo = grupo.bloquesHorario.some(
+      (h) =>
+        h.diaSemana === dto.diaSemana &&
+        h.franjaHoraria === dto.franjaHoraria,
     );
-    if (choqueMismoGrupo) {
+    if (cruceMismoGrupo) {
       throw new ConflictException(
-        'El grupo ya tiene una materia asignada en ese dia y franja horaria',
+        'El grupo ya tiene asignado ese bloque horario en ese dia',
       );
     }
 
-    const choqueMaestro = await this.prisma.bloqueHorario.findFirst({
+    const gruposMismoPeriodo = await this.prisma.grupo.findMany({
       where: {
-        diaSemana: dto.diaSemana,
-        franjaHoraria: dto.franjaHoraria,
-        grupo: {
-          periodoId: grupo.periodoId,
-          maestroId: grupo.maestroId,
-        },
+        periodoId: grupo.periodoId,
+        maestroId: grupo.maestroId,
+        id: { not: grupo.id },
       },
+      include: { bloquesHorario: true },
     });
-    if (choqueMaestro) {
-      throw new ConflictException(
-        'El maestro ya tiene asignado otro grupo en ese mismo dia y horario',
-      );
-    }
 
-    const franja = FRANJAS_HORARIAS[dto.franjaHoraria];
+    for (const otroGrupo of gruposMismoPeriodo) {
+      for (const h of otroGrupo.bloquesHorario) {
+        if (
+          h.diaSemana === dto.diaSemana &&
+          h.franjaHoraria === dto.franjaHoraria
+        ) {
+          throw new ConflictException(
+            `Cruce de horario del docente en ${dto.diaSemana} (${horaInicio}-${horaFin})`,
+          );
+        }
+      }
+    }
 
     return this.prisma.bloqueHorario.create({
       data: {
         grupoId: dto.grupoId,
         diaSemana: dto.diaSemana,
         franjaHoraria: dto.franjaHoraria,
-        horaInicio: franja.horaInicio,
-        horaFin: franja.horaFin,
+        horaInicio,
+        horaFin,
       },
     });
   }
 
-  async matricularEstudiante(dto: MatricularEstudianteDto) {
+  async matricularEstudiante(
+    dto: MatricularEstudianteDto,
+    usuarioSolicitanteId?: string,
+    rolSolicitante?: RolUsuario,
+  ) {
+    const objetivoEstudianteId =
+      rolSolicitante === RolUsuario.ESTUDIANTE
+        ? usuarioSolicitanteId
+        : dto.estudianteId ?? usuarioSolicitanteId;
+
+    if (!objetivoEstudianteId) {
+      throw new BadRequestException('Debes indicar el estudianteId a inscribir');
+    }
+
     const estudiante = await this.prisma.usuario.findUnique({
-      where: { id: dto.estudianteId },
-      include: {
-        perfilEstudiante: true,
-        obligaciones: true,
-        matriculas: {
-          where: { estado: EstadoMatricula.INSCRITO },
-          include: {
-            grupo: {
-              include: {
-                bloquesHorario: true,
-                periodo: true,
-              },
-            },
-          },
-        },
-      },
+      where: { id: objetivoEstudianteId },
     });
 
     if (!estudiante || estudiante.rol !== RolUsuario.ESTUDIANTE) {
       throw new NotFoundException('Estudiante no encontrado');
     }
 
-    if (!estudiante.perfilEstudiante?.matriculaCompleta) {
-      throw new BadRequestException(
-        'El estudiante no tiene su matricula completa (pago o documentos pendientes)',
+    if (estudiante.estadoOperativo === EstadoOperativo.INACTIVO) {
+      throw new ForbiddenException('Usuario INACTIVO: acceso denegado');
+    }
+
+    if (estudiante.estadoOperativo === EstadoOperativo.PENDIENTE_APROBACION) {
+      throw new ForbiddenException(
+        'Usuario PENDIENTE_APROBACION: primero debes completar el pago de matricula semestral y ser aprobado',
       );
     }
 
-    const grupo = await this.prisma.grupo.findUnique({
+    if (estudiante.estadoOperativo === EstadoOperativo.SUSPENDIDO_MORA) {
+      throw new ForbiddenException(
+        'Usuario SUSPENDIDO_MORA: tienes obligaciones vencidas. Ponte al dia en Finanzas para inscribir materias',
+      );
+    }
+
+    const grupoDestino = await this.prisma.grupo.findUnique({
       where: { id: dto.grupoId },
       include: {
+        materia: true,
         periodo: true,
         bloquesHorario: true,
         matriculas: {
@@ -321,57 +374,88 @@ export class AcademicoService {
       },
     });
 
-    if (!grupo) {
+    if (!grupoDestino) {
       throw new NotFoundException('Grupo no encontrado');
     }
 
-    if (grupo.matriculas.length >= grupo.cupoMaximo) {
+    const limiteCupo = Math.min(
+      grupoDestino.cupoMaximo,
+      MAX_ESTUDIANTES_POR_GRUPO,
+    );
+    if (grupoDestino.matriculas.length >= limiteCupo) {
       throw new BadRequestException(
-        'El grupo alcanzo su cupo maximo de 25 estudiantes',
+        `El grupo ${grupoDestino.codigoGrupo} ya alcanzo su cupo maximo de ${limiteCupo} estudiantes`,
       );
     }
 
-    const yaInscritoGrupo = grupo.matriculas.some(
-      (m) => m.estudianteId === dto.estudianteId,
+    const matriculasActivasPeriodo = await this.prisma.matricula.findMany({
+      where: {
+        estudianteId: objetivoEstudianteId,
+        estado: EstadoMatricula.INSCRITO,
+        grupo: {
+          periodoId: grupoDestino.periodoId,
+        },
+      },
+      include: {
+        grupo: {
+          include: {
+            materia: true,
+            bloquesHorario: true,
+          },
+        },
+      },
+    });
+
+    const yaInscritoEnGrupo = matriculasActivasPeriodo.some(
+      (m) => m.grupoId === grupoDestino.id,
     );
-    if (yaInscritoGrupo) {
-      throw new ConflictException('El estudiante ya esta inscrito en este grupo');
+    if (yaInscritoEnGrupo) {
+      throw new ConflictException('Ya estas inscrito en este grupo');
     }
 
-    const hoy = new Date();
-    const tieneDeudaVencida = estudiante.obligaciones.some(
-      (ob) =>
-        (ob.estado === EstadoObligacion.VENCIDA ||
-          (ob.estado === EstadoObligacion.PENDIENTE &&
-            new Date(ob.fechaVencimiento) < hoy)) &&
-        ob.anioEscolar <= grupo.periodo.anioEscolar,
+    const yaInscritoEnMismaMateria = matriculasActivasPeriodo.some(
+      (m) => m.grupo.materiaId === grupoDestino.materiaId,
     );
-
-    if (tieneDeudaVencida) {
-      throw new BadRequestException(
-        'No se puede matricular al estudiante: presenta saldos pendientes o vencidos',
+    if (yaInscritoEnMismaMateria) {
+      throw new ConflictException(
+        `Ya estas inscrito en otro grupo de la materia ${grupoDestino.materia.nombre} en este semestre`,
       );
     }
 
-    for (const matActiva of estudiante.matriculas) {
-      for (const bloqueNuevo of grupo.bloquesHorario) {
-        const hayCruce = matActiva.grupo.bloquesHorario.some(
-          (bloqueActual) =>
-            bloqueActual.diaSemana === bloqueNuevo.diaSemana &&
-            bloqueActual.franjaHoraria === bloqueNuevo.franjaHoraria,
-        );
-        if (hayCruce) {
-          throw new ConflictException(
-            `Cruce de horario detectado el ${bloqueNuevo.diaSemana} en ${bloqueNuevo.franjaHoraria}`,
-          );
+    const creditosActuales = matriculasActivasPeriodo.reduce(
+      (acc, m) => acc + m.grupo.materia.creditos,
+      0,
+    );
+    const limiteCreditos = Math.min(
+      grupoDestino.periodo.maxCreditos || MAX_CREDITOS_SEMESTRE,
+      MAX_CREDITOS_SEMESTRE,
+    );
+
+    if (creditosActuales + grupoDestino.materia.creditos > limiteCreditos) {
+      throw new BadRequestException(
+        `Superarias el limite de ${limiteCreditos} creditos por semestre (actuales: ${creditosActuales}, materia: ${grupoDestino.materia.creditos})`,
+      );
+    }
+
+    for (const hNuevo of grupoDestino.bloquesHorario) {
+      for (const matActual of matriculasActivasPeriodo) {
+        for (const hActual of matActual.grupo.bloquesHorario) {
+          if (
+            hNuevo.diaSemana === hActual.diaSemana &&
+            hNuevo.franjaHoraria === hActual.franjaHoraria
+          ) {
+            throw new ConflictException(
+              `Cruce de horario en ${hNuevo.diaSemana} (${hNuevo.horaInicio}-${hNuevo.horaFin}) con la materia ${matActual.grupo.materia.nombre}`,
+            );
+          }
         }
       }
     }
 
-    return this.prisma.matricula.create({
+    const matriculaCreada = await this.prisma.matricula.create({
       data: {
-        estudianteId: dto.estudianteId,
-        grupoId: dto.grupoId,
+        estudianteId: objetivoEstudianteId,
+        grupoId: grupoDestino.id,
         estado: EstadoMatricula.INSCRITO,
       },
       include: {
@@ -384,6 +468,17 @@ export class AcademicoService {
         },
       },
     });
+
+    return {
+      matricula: matriculaCreada,
+      resumenSemestre: {
+        periodo: grupoDestino.periodo.nombre,
+        creditosInscritos: creditosActuales + grupoDestino.materia.creditos,
+        limiteCreditos,
+        cuposOcupadosGrupo: grupoDestino.matriculas.length + 1,
+        cupoMaximoGrupo: limiteCupo,
+      },
+    };
   }
 
   async consultarHorarioEstudiante(estudianteId: string) {
@@ -397,25 +492,25 @@ export class AcademicoService {
           include: {
             materia: true,
             periodo: true,
-            bloquesHorario: true,
             maestro: {
-              select: {
-                id: true,
-                nombreCompleto: true,
-              },
+              select: { id: true, nombreCompleto: true, correo: true },
             },
+            bloquesHorario: true,
           },
         },
       },
+      orderBy: { inscritoEn: 'desc' },
     });
 
-    return matriculas.map((m) => ({
-      matriculaId: m.id,
-      periodo: m.grupo.periodo.nombre,
-      materia: m.grupo.materia.nombre,
-      codigoGrupo: m.grupo.codigoGrupo,
-      maestro: m.grupo.maestro.nombreCompleto,
-      bloquesHorario: m.grupo.bloquesHorario,
-    }));
+    const totalCreditos = matriculas.reduce(
+      (acc, m) => acc + m.grupo.materia.creditos,
+      0,
+    );
+
+    return {
+      totalCreditos,
+      limiteCreditosPorSemestre: MAX_CREDITOS_SEMESTRE,
+      matriculas,
+    };
   }
 }

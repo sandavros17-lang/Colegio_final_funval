@@ -15,6 +15,29 @@ import { CalificarEntregaDto } from './dto/calificar-entrega.dto';
 export class AulaVirtualService {
   constructor(private readonly prisma: PrismaService) {}
 
+  private extraerNotaDeRetroalimentacion(
+    retroalimentacion?: string | null,
+    tieneEvidenciaEntrega?: boolean,
+  ): number {
+    if (!retroalimentacion) {
+      return tieneEvidenciaEntrega ? 0 : 0;
+    }
+
+    if (/nota\s*0\.0\s*por\s*falta\s*de\s*entrega/i.test(retroalimentacion)) {
+      return 0;
+    }
+
+    const match = retroalimentacion.match(/Nota:\s*(\d+(?:\.\d+)?)/i);
+    if (match) {
+      const parsed = Number(match[1]);
+      if (!Number.isNaN(parsed) && parsed >= 0 && parsed <= 5) {
+        return parsed;
+      }
+    }
+
+    return 0;
+  }
+
   async crearTarea(dto: CrearTareaDto, usuarioId: string, rol: RolUsuario) {
     const grupo = await this.prisma.grupo.findUnique({
       where: { id: dto.grupoId },
@@ -31,9 +54,12 @@ export class AulaVirtualService {
       );
     }
 
+    const periodoObjetivoId = dto.periodoId ?? grupo.periodoId;
+
     const tareasExistentes = await this.prisma.tarea.findMany({
       where: {
         grupoId: dto.grupoId,
+        ...(periodoObjetivoId ? { grupo: { periodoId: periodoObjetivoId } } : {}),
       },
     });
 
@@ -316,11 +342,16 @@ export class AulaVirtualService {
       let acumuladoPonderado = 0;
       for (const tarea of tareas) {
         const entrega = tarea.entregas[0];
-        const tieneEntrega = Boolean(
+        const tieneEvidencia = Boolean(
           entrega &&
             (entrega.urlEnlace || entrega.urlArchivo || entrega.contenidoTexto),
         );
-        const nota = tieneEntrega ? 5 : 0;
+        const nota = entrega
+          ? this.extraerNotaDeRetroalimentacion(
+              entrega.retroalimentacion,
+              tieneEvidencia,
+            )
+          : 0;
         acumuladoPonderado += nota * (Number(tarea.porcentajePeso) / 100);
       }
 

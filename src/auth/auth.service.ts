@@ -28,37 +28,49 @@ export class AuthService {
       throw new UnauthorizedException('Credenciales invalidas');
     }
 
-    if (usuario.estadoOperativo === EstadoOperativo.PENDIENTE_APROBACION) {
-      throw new UnauthorizedException('Tu cuenta esta pendiente de aprobacion');
-    }
-
     if (usuario.estadoOperativo === EstadoOperativo.INACTIVO) {
-      throw new UnauthorizedException('Tu cuenta esta inactiva');
+      throw new UnauthorizedException(
+        'Tu cuenta se encuentra inactiva. Contacta a la institucion.',
+      );
     }
 
+    let estadoActual = usuario.estadoOperativo;
     let alertaMora: string | null = null;
-    let tieneMoraAnioActual = false;
+    let tieneMora = false;
+    let accesoRestringido: 'NINGUNO' | 'SOLO_PAGO_MATRICULA' | 'SOLO_PAGO' =
+      'NINGUNO';
 
     if (usuario.rol === RolUsuario.ESTUDIANTE) {
-      const anioActual = new Date().getFullYear();
-      const hoy = new Date();
-
-      const deudasAnioActual = await this.prisma.obligacionFinanciera.findMany({
-        where: {
-          estudianteId: usuario.id,
-          anioEscolar: anioActual,
-          estado: {
-            in: [EstadoObligacion.PENDIENTE, EstadoObligacion.VENCIDA],
+      if (estadoActual === EstadoOperativo.PENDIENTE_APROBACION) {
+        accesoRestringido = 'SOLO_PAGO_MATRICULA';
+      } else {
+        const hoy = new Date();
+        const deudasVencidas = await this.prisma.obligacionFinanciera.findMany({
+          where: {
+            estudianteId: usuario.id,
+            estado: {
+              in: [EstadoObligacion.PENDIENTE, EstadoObligacion.VENCIDA],
+            },
+            fechaVencimiento: {
+              lt: hoy,
+            },
           },
-          fechaVencimiento: {
-            lt: hoy,
-          },
-        },
-      });
+        });
 
-      if (deudasAnioActual.length > 0) {
-        tieneMoraAnioActual = true;
-        alertaMora = 'Tienes saldo pendiente, revise la pestaña financiera';
+        if (deudasVencidas.length > 0) {
+          tieneMora = true;
+          alertaMora =
+            'Cuenta suspendida por mora. Solo tienes acceso para realizar el pago pendiente y reactivar tu cuenta.';
+          accesoRestringido = 'SOLO_PAGO';
+
+          if (estadoActual !== EstadoOperativo.SUSPENDIDO_MORA) {
+            await this.prisma.usuario.update({
+              where: { id: usuario.id },
+              data: { estadoOperativo: EstadoOperativo.SUSPENDIDO_MORA },
+            });
+            estadoActual = EstadoOperativo.SUSPENDIDO_MORA;
+          }
+        }
       }
     }
 
@@ -66,6 +78,7 @@ export class AuthService {
       sub: usuario.id,
       correo: usuario.correo,
       rol: usuario.rol,
+      estadoOperativo: estadoActual,
     };
 
     const tokenAcceso = await this.jwtService.signAsync(carga);
@@ -77,9 +90,10 @@ export class AuthService {
         correo: usuario.correo,
         nombreCompleto: usuario.nombreCompleto,
         rol: usuario.rol,
-        estadoOperativo: usuario.estadoOperativo,
+        estadoOperativo: estadoActual,
       },
-      tieneMoraAnioActual,
+      accesoRestringido,
+      tieneMora,
       alertaMora,
     };
   }
