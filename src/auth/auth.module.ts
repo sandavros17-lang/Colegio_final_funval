@@ -10,7 +10,7 @@ import { EstadoActivoGuard } from './estado-activo.guard';
   imports: [
     PassportModule,
     JwtModule.register({
-      secret: process.env.JWT_SECRET || 'secreto_sgaf_2026',
+      secret: process.env.JWT_SECRET || 'clave_secreta_segura_sgaf',
       signOptions: { expiresIn: '12h' },
     }),
   ],
