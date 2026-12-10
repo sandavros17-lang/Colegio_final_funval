@@ -78,6 +78,7 @@ export class UsuariosService {
           nombreCompleto: dto.nombreCompleto,
           correo: dto.correo,
           telefono: dto.telefono,
+          direccion: dto.direccion,
           passwordHash,
           rol: RolUsuario.ESTUDIANTE,
           estadoOperativo: EstadoOperativo.PENDIENTE_APROBACION,
@@ -366,4 +367,6 @@ export class UsuariosService {
     const { passwordHash: _, ...sinClave } = actualizado;
     return sinClave;
   }
+
+  
 }
