@@ -74,6 +74,7 @@ export class UsuariosService {
     const usuario = await this.prisma.$transaction(async (tx) => {
       const creado = await tx.usuario.create({
         data: {
+          numeroDocumentoIdentidad: dto.numeroDocumentoIdentidad,
           nombreCompleto: dto.nombreCompleto,
           correo: dto.correo,
           telefono: dto.telefono,
@@ -159,6 +160,7 @@ export class UsuariosService {
 
     const usuario = await this.prisma.usuario.create({
       data: {
+        numeroDocumentoIdentidad: dto.numeroDocumentoIdentidad,
         nombreCompleto: dto.nombreCompleto,
         correo: dto.correo,
         telefono: dto.telefono,

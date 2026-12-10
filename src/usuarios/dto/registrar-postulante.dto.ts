@@ -8,11 +8,17 @@ import {
 } from 'class-validator';
 
 export class RegistrarPostulanteDto {
+  @ApiProperty({ example: '1000000003' })
+  @IsString()
+  @IsNotEmpty()
+  numeroDocumentoIdentidad: string;
+
   @ApiProperty({ example: 'postulante@correo.com' })
   @IsEmail()
+  @IsNotEmpty()
   correo: string;
 
-  @ApiProperty({ example: 'ClavePostulante123' })
+  @ApiProperty({ example: '123456' })
   @IsString()
   @IsNotEmpty()
   @MinLength(6)
@@ -63,7 +69,9 @@ export class RegistrarPostulanteDto {
   @IsNotEmpty()
   comprobanteDireccion: string;
 
-  @ApiPropertyOptional({ example: 'https://docs.ejemplo.com/certificado-notas.pdf' })
+  @ApiPropertyOptional({
+    example: 'https://docs.ejemplo.com/certificado-notas.pdf',
+  })
   @IsOptional()
   @IsString()
   certificadoNotas?: string;

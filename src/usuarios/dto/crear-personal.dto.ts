@@ -12,6 +12,11 @@ import {
 } from 'class-validator';
 
 export class CrearPersonalDto {
+ @ApiProperty({ example: '1000000002' })
+ @IsString()
+ @IsNotEmpty()
+ numeroDocumentoIdentidad: string;
+
   @ApiProperty({ example: 'docente@colegio.edu.co' })
   @IsEmail()
   correo: string;
