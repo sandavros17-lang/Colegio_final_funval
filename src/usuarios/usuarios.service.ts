@@ -87,6 +87,8 @@ export class UsuariosService {
               grado: dto.grado,
               codigoMatricula: `PRE-${anioActual}-${Date.now()}`,
               matriculaCompleta: false,
+              nombreAcudiente: dto.nombreAcudiente,
+              telefonoAcudiente: dto.telefonoAcudiente,
               copiaDocumentoId: dto.copiaDocumentoId,
               comprobanteDireccion: dto.comprobanteDireccion,
               certificadoNotas: dto.certificadoNotas ?? null,
