@@ -18,7 +18,7 @@ export class AuditoriaInterceptor implements NestInterceptor {
     const peticion = contexto.switchToHttp().getRequest();
     const metodoHttp: string = peticion.method;
     const ruta: string = peticion.originalUrl || peticion.url;
-    const usuarioId: string | undefined = peticion.user?.usuarioId;
+    const rawUsuarioId: string | number | undefined = peticion.user?.usuarioId;
 
     const metodosAuditables = ['POST', 'PATCH', 'PUT', 'DELETE'];
 
@@ -31,12 +31,26 @@ export class AuditoriaInterceptor implements NestInterceptor {
         const registroId =
           respuesta && typeof respuesta === 'object' && 'id' in respuesta
             ? String((respuesta as { id: unknown }).id)
-            : peticion.params?.id || null;
+            : peticion.params?.id !== undefined && peticion.params?.id !== null
+              ? String(peticion.params.id)
+              : null;
+
+        const parsedUsuarioId =
+          rawUsuarioId !== undefined &&
+          rawUsuarioId !== null &&
+          String(rawUsuarioId).trim() !== ''
+            ? Number(rawUsuarioId)
+            : null;
+
+        const usuarioId =
+          parsedUsuarioId !== null && !Number.isNaN(parsedUsuarioId)
+            ? parsedUsuarioId
+            : null;
 
         try {
           await this.prisma.registroAuditoria.create({
             data: {
-              usuarioId: usuarioId || null,
+              usuarioId,
               metodoHttp,
               ruta,
               entidad: this.extraerEntidad(ruta),

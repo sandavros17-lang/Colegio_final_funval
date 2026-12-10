@@ -116,7 +116,7 @@ export class AcademicoService {
     });
   }
 
-  async actualizarFechasPeriodo(id: string, dto: ActualizarFechasPeriodoDto) {
+  async actualizarFechasPeriodo(id: number, dto: ActualizarFechasPeriodoDto) {
     const periodo = await this.prisma.periodoAcademico.findUnique({
       where: { id },
     });
@@ -181,10 +181,14 @@ export class AcademicoService {
   }
 
   async crearGrupo(dto: CrearGrupoDto) {
+    const periodoId = Number(dto.periodoId);
+    const materiaId = Number(dto.materiaId);
+    const maestroId = Number(dto.maestroId);
+
     const [periodo, materia, maestro] = await Promise.all([
-      this.prisma.periodoAcademico.findUnique({ where: { id: dto.periodoId } }),
-      this.prisma.materia.findUnique({ where: { id: dto.materiaId } }),
-      this.prisma.usuario.findUnique({ where: { id: dto.maestroId } }),
+      this.prisma.periodoAcademico.findUnique({ where: { id: periodoId } }),
+      this.prisma.materia.findUnique({ where: { id: materiaId } }),
+      this.prisma.usuario.findUnique({ where: { id: maestroId } }),
     ]);
 
     if (!periodo) {
@@ -204,9 +208,9 @@ export class AcademicoService {
 
     return this.prisma.grupo.create({
       data: {
-        periodoId: dto.periodoId,
-        materiaId: dto.materiaId,
-        maestroId: dto.maestroId,
+        periodoId,
+        materiaId,
+        maestroId,
         codigoGrupo: dto.codigoGrupo,
         cupoMaximo,
       },
@@ -221,11 +225,11 @@ export class AcademicoService {
     });
   }
 
-  async listarGrupos(periodoId?: string, materiaId?: string) {
+  async listarGrupos(periodoId?: number, materiaId?: number) {
     return this.prisma.grupo.findMany({
       where: {
-        ...(periodoId ? { periodoId } : {}),
-        ...(materiaId ? { materiaId } : {}),
+        ...(periodoId !== undefined ? { periodoId: Number(periodoId) } : {}),
+        ...(materiaId !== undefined ? { materiaId: Number(materiaId) } : {}),
       },
       include: {
         materia: true,
@@ -247,6 +251,8 @@ export class AcademicoService {
   }
 
   async asignarBloqueHorario(dto: AsignarBloqueHorarioDto) {
+    const grupoId = Number(dto.grupoId);
+
     const diasValidos: DiaSemana[] = [
       DiaSemana.LUNES,
       DiaSemana.MARTES,
@@ -266,7 +272,7 @@ export class AcademicoService {
     );
 
     const grupo = await this.prisma.grupo.findUnique({
-      where: { id: dto.grupoId },
+      where: { id: grupoId },
       include: { bloquesHorario: true },
     });
 
@@ -315,7 +321,7 @@ export class AcademicoService {
 
     return this.prisma.bloqueHorario.create({
       data: {
-        grupoId: dto.grupoId,
+        grupoId,
         diaSemana: dto.diaSemana,
         franjaHoraria: dto.franjaHoraria,
         horaInicio,
@@ -326,13 +332,17 @@ export class AcademicoService {
 
   async matricularEstudiante(
     dto: MatricularEstudianteDto,
-    usuarioSolicitanteId?: string,
+    usuarioSolicitanteId?: number,
     rolSolicitante?: RolUsuario,
   ) {
-    const objetivoEstudianteId =
+    const rawEstudianteId =
       rolSolicitante === RolUsuario.ESTUDIANTE
         ? usuarioSolicitanteId
         : dto.estudianteId ?? usuarioSolicitanteId;
+
+    const objetivoEstudianteId =
+      rawEstudianteId !== undefined ? Number(rawEstudianteId) : undefined;
+    const grupoId = Number(dto.grupoId);
 
     if (!objetivoEstudianteId) {
       throw new BadRequestException('Debes indicar el estudianteId a inscribir');
@@ -363,7 +373,7 @@ export class AcademicoService {
     }
 
     const grupoDestino = await this.prisma.grupo.findUnique({
-      where: { id: dto.grupoId },
+      where: { id: grupoId },
       include: {
         materia: true,
         periodo: true,
@@ -481,10 +491,12 @@ export class AcademicoService {
     };
   }
 
-  async consultarHorarioEstudiante(estudianteId: string) {
+  async consultarHorarioEstudiante(estudianteId: number) {
+    const idNum = Number(estudianteId);
+
     const matriculas = await this.prisma.matricula.findMany({
       where: {
-        estudianteId,
+        estudianteId: idNum,
         estado: EstadoMatricula.INSCRITO,
       },
       include: {

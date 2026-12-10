@@ -1,16 +1,19 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsOptional, IsUUID } from 'class-validator';
+import { IsInt, IsOptional, Min } from 'class-validator';
 
 export class MatricularEstudianteDto {
   @ApiPropertyOptional({
+    example: 3,
     description:
       'Requerido para RECTOR/COORDINADOR; si es ESTUDIANTE se toma del token',
   })
   @IsOptional()
-  @IsUUID()
-  estudianteId?: string;
+  @IsInt()
+  @Min(1)
+  estudianteId?: number;
 
-  @ApiProperty()
-  @IsUUID()
-  grupoId: string;
+  @ApiProperty({ example: 1 })
+  @IsInt()
+  @Min(1)
+  grupoId: number;
 }

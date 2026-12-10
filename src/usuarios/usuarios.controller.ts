@@ -1,9 +1,11 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
   Get,
   Param,
+  ParseIntPipe,
   Patch,
   Post,
   Query,
@@ -61,7 +63,7 @@ export class UsuariosController {
   @ApiOperation({
     summary: 'Aprobar ingreso de postulante con matrícula semestral pagada',
   })
-  aprobarIngreso(@Param('id') id: string) {
+  aprobarIngreso(@Param('id', ParseIntPipe) id: number) {
     return this.usuariosService.aprobarIngresoEstudiante(id);
   }
 
@@ -70,8 +72,8 @@ export class UsuariosController {
   @UseGuards(JwtAutenticacionGuard, RolesGuard)
   @Roles(RolUsuario.RECTOR)
   @ApiOperation({ summary: 'Cambiar estado operativo entre ACTIVO e INACTIVO' })
-  cambiarEstado(
-    @Param('id') id: string,
+ cambiarEstado(
+    @Param('id', ParseIntPipe) id: number,
     @Body() dto: CambiarEstadoUsuarioDto,
   ) {
     return this.usuariosService.cambiarEstadoOperativo(
@@ -89,7 +91,7 @@ export class UsuariosController {
       'Hard delete exclusivo del RECTOR (exige confirmarBorradoDefinitivo: true, o devuelve alerta)',
   })
   eliminarDefinitivo(
-    @Param('id') id: string,
+    @Param('id', ParseIntPipe) id: number,
     @Body() dto: EliminarDefinitivoDto,
   ) {
     return this.usuariosService.solicitarBorradoDefinitivo(

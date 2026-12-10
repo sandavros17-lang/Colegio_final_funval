@@ -157,25 +157,27 @@ export class UsuariosService {
 
     const passwordHash = await bcrypt.hash(dto.contrasena, 10);
 
-   const usuario = await this.prisma.usuario.create({
-  data: {
-    nombreCompleto: dto.nombreCompleto,
-    correo: dto.correo,
-    telefono: dto.telefono,
-    direccion: dto.direccion,
-    passwordHash,
-    rol: dto.rol,
-    estadoOperativo: EstadoOperativo.ACTIVO,
-  } as any,
+    const usuario = await this.prisma.usuario.create({
+      data: {
+        nombreCompleto: dto.nombreCompleto,
+        correo: dto.correo,
+        telefono: dto.telefono,
+        direccion: dto.direccion,
+        passwordHash,
+        rol: dto.rol,
+        estadoOperativo: EstadoOperativo.ACTIVO,
+      } as any,
     });
 
     const { passwordHash: _, ...sinClave } = usuario;
     return sinClave;
   }
 
-  async aprobarIngresoEstudiante(estudianteId: string) {
+  async aprobarIngresoEstudiante(estudianteId: number) {
+    const idEstudiante = Number(estudianteId);
+
     const usuario = await this.prisma.usuario.findUnique({
-      where: { id: estudianteId },
+      where: { id: idEstudiante },
       include: {
         perfilEstudiante: true,
         obligaciones: {
@@ -224,12 +226,12 @@ export class UsuariosService {
 
     const actualizado = await this.prisma.$transaction(async (tx) => {
       await tx.perfilEstudiante.update({
-        where: { usuarioId: estudianteId },
+        where: { usuarioId: idEstudiante },
         data: { matriculaCompleta: true },
       });
 
       return tx.usuario.update({
-        where: { id: estudianteId },
+        where: { id: idEstudiante },
         data: { estadoOperativo: EstadoOperativo.ACTIVO },
         include: { perfilEstudiante: true },
       });
@@ -240,11 +242,13 @@ export class UsuariosService {
   }
 
   async cambiarEstadoOperativo(
-    estudianteId: string,
+    estudianteId: number,
     nuevoEstado: EstadoOperativo,
   ) {
+    const idEstudiante = Number(estudianteId);
+
     const usuario = await this.prisma.usuario.findUnique({
-      where: { id: estudianteId },
+      where: { id: idEstudiante },
     });
 
     if (!usuario || usuario.rol !== RolUsuario.ESTUDIANTE) {
@@ -261,7 +265,7 @@ export class UsuariosService {
     }
 
     const actualizado = await this.prisma.usuario.update({
-      where: { id: estudianteId },
+      where: { id: idEstudiante },
       data: { estadoOperativo: nuevoEstado },
     });
 
@@ -270,11 +274,13 @@ export class UsuariosService {
   }
 
   async solicitarBorradoDefinitivo(
-    usuarioId: string,
+    usuarioId: number,
     confirmarBorradoDefinitivo: boolean,
   ) {
+    const idUsuario = Number(usuarioId);
+
     const usuario = await this.prisma.usuario.findUnique({
-      where: { id: usuarioId },
+      where: { id: idUsuario },
     });
 
     if (!usuario) {
@@ -291,7 +297,7 @@ export class UsuariosService {
     }
 
     await this.prisma.usuario.delete({
-      where: { id: usuarioId },
+      where: { id: idUsuario },
     });
 
     return {

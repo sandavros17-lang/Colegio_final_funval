@@ -1,11 +1,12 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { DiaSemana, FranjaHoraria } from '@prisma/client';
-import { IsEnum, IsUUID } from 'class-validator';
+import { IsEnum, IsInt, Min } from 'class-validator';
 
 export class AsignarBloqueHorarioDto {
-  @ApiProperty()
-  @IsUUID()
-  grupoId: string;
+  @ApiProperty({ example: 1 })
+  @IsInt()
+  @Min(1)
+  grupoId: number;
 
   @ApiProperty({ enum: DiaSemana, example: DiaSemana.LUNES })
   @IsEnum(DiaSemana)

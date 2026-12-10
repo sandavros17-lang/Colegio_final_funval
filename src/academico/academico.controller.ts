@@ -56,7 +56,7 @@ export class AcademicoController {
     summary: 'Editar unicamente las fechas de inicio y fin de un periodo',
   })
   actualizarFechas(
-    @Param('id') id: string,
+    @Param('id', ParseIntPipe) id: number,
     @Body() dto: ActualizarFechasPeriodoDto,
   ) {
     return this.academicoService.actualizarFechasPeriodo(id, dto);

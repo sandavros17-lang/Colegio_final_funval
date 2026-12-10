@@ -100,8 +100,10 @@ export class FinanzasService {
   }
 
   async generarPlanSemestralEstudiante(dto: GenerarObligacionesDto) {
+    const estudianteId = Number(dto.estudianteId);
+
     const estudiante = await this.prisma.usuario.findUnique({
-      where: { id: dto.estudianteId },
+      where: { id: estudianteId },
       include: {
         matriculas: {
           where: { estado: EstadoMatricula.INSCRITO },
@@ -178,7 +180,7 @@ export class FinanzasService {
     for (const item of items) {
       const existente = await this.prisma.obligacionFinanciera.findFirst({
         where: {
-          estudianteId: dto.estudianteId,
+          estudianteId,
           anioEscolar: dto.anioEscolar,
           mesCobro: item.mesCobro,
           concepto: item.concepto,
@@ -196,7 +198,7 @@ export class FinanzasService {
       } else {
         await this.prisma.obligacionFinanciera.create({
           data: {
-            estudianteId: dto.estudianteId,
+            estudianteId,
             anioEscolar: dto.anioEscolar,
             mesCobro: item.mesCobro,
             concepto: item.concepto,
@@ -209,7 +211,7 @@ export class FinanzasService {
 
     return this.prisma.obligacionFinanciera.findMany({
       where: {
-        estudianteId: dto.estudianteId,
+        estudianteId,
         anioEscolar: dto.anioEscolar,
         mesCobro: { in: [mesMatricula, ...mesesCuotas] },
       },
@@ -217,13 +219,14 @@ export class FinanzasService {
     });
   }
 
-  async consultarEstadoEstudianteAnioActual(estudianteId: string) {
+  async consultarEstadoEstudianteAnioActual(estudianteId: number) {
+    const idEstudiante = Number(estudianteId);
     const anioActual = new Date().getFullYear();
     const hoy = new Date();
 
     const obligaciones = await this.prisma.obligacionFinanciera.findMany({
       where: {
-        estudianteId,
+        estudianteId: idEstudiante,
         anioEscolar: anioActual,
       },
       include: {
@@ -284,9 +287,12 @@ export class FinanzasService {
 
   async registrarPago(
     dto: RegistrarPagoDto,
-    usuarioId: string,
+    usuarioId: number,
     rol: RolUsuario,
   ) {
+    const idUsuario = Number(usuarioId);
+    const obligacionId = Number(dto.obligacionId);
+
     if (rol === RolUsuario.COORDINADOR) {
       throw new ForbiddenException(
         'El coordinador no tiene acceso a operaciones financieras',
@@ -300,7 +306,7 @@ export class FinanzasService {
     }
 
     const obligacion = await this.prisma.obligacionFinanciera.findUnique({
-      where: { id: dto.obligacionId },
+      where: { id: obligacionId },
       include: {
         pagos: true,
         estudiante: {
@@ -315,7 +321,7 @@ export class FinanzasService {
 
     if (
       rol === RolUsuario.ESTUDIANTE &&
-      obligacion.estudianteId !== usuarioId
+      obligacion.estudianteId !== idUsuario
     ) {
       throw new ForbiddenException(
         'Solo puedes registrar pagos sobre tus propias obligaciones',
@@ -365,7 +371,7 @@ export class FinanzasService {
           estadoValidacion: verificadoAutomatico
             ? EstadoValidacionPago.APROBADO
             : EstadoValidacionPago.PENDIENTE,
-          registradoPorId: usuarioId,
+          registradoPorId: idUsuario,
         },
       });
 
@@ -408,11 +414,11 @@ export class FinanzasService {
       if (dto.metodoPago === MetodoPago.EFECTIVO && verificadoAutomatico) {
         await tx.registroAuditoria.create({
           data: {
-            usuarioId,
+            usuarioId: idUsuario,
             metodoHttp: 'POST',
             ruta: '/finanzas/pagos',
             entidad: 'Pago',
-            registroId: pago.id,
+            registroId: String(pago.id),
             detalle: `Pago manual en efectivo registrado por ${dto.montoPagado} sobre obligacion ${obligacion.id}`,
           },
         });
@@ -461,9 +467,12 @@ export class FinanzasService {
     });
   }
 
-  async historialMultianualRector(estudianteId?: string) {
+  async historialMultianualRector(estudianteId?: number) {
+    const idEstudiante =
+      estudianteId !== undefined ? Number(estudianteId) : undefined;
+
     return this.prisma.obligacionFinanciera.findMany({
-      where: estudianteId ? { estudianteId } : undefined,
+      where: idEstudiante ? { estudianteId: idEstudiante } : undefined,
       include: {
         estudiante: {
           select: {

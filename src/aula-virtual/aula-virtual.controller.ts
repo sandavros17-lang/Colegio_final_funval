@@ -38,7 +38,7 @@ export class AulaVirtualController {
   crearTarea(@Body() dto: CrearTareaDto, @Req() peticion: any) {
     return this.aulaVirtualService.crearTarea(
       dto,
-      peticion.user.usuarioId,
+      Number(peticion.user.usuarioId),
       peticion.user.rol,
     );
   }
@@ -49,13 +49,13 @@ export class AulaVirtualController {
     summary: 'Registrar o actualizar entrega de tarea (enlace, archivo o texto)',
   })
   registrarEntrega(
-    @Param('tareaId') tareaId: string,
+    @Param('tareaId', ParseIntPipe) tareaId: number,
     @Body() dto: RegistrarEntregaDto,
     @Req() peticion: any,
   ) {
     return this.aulaVirtualService.registrarEntrega(
       tareaId,
-      peticion.user.usuarioId,
+      Number(peticion.user.usuarioId),
       dto,
     );
   }
@@ -67,14 +67,14 @@ export class AulaVirtualController {
       'Calificar o editar nota (0.0 a 5.0) con trazabilidad de quien califica o edita',
   })
   calificarEntrega(
-    @Param('entregaId') entregaId: string,
+    @Param('entregaId', ParseIntPipe) entregaId: number,
     @Body() dto: CalificarEntregaDto,
     @Req() peticion: any,
   ) {
     return this.aulaVirtualService.calificarOEditarEntrega(
       entregaId,
       dto,
-      peticion.user.usuarioId,
+      Number(peticion.user.usuarioId),
       peticion.user.rol,
     );
   }
@@ -85,14 +85,14 @@ export class AulaVirtualController {
     summary: 'Registrar nota 0.0 cuando el estudiante no realizo la entrega',
   })
   registrarCero(
-    @Param('tareaId') tareaId: string,
-    @Param('estudianteId') estudianteId: string,
+    @Param('tareaId', ParseIntPipe) tareaId: number,
+    @Param('estudianteId', ParseIntPipe) estudianteId: number,
     @Req() peticion: any,
   ) {
     return this.aulaVirtualService.registrarCeroPorNoEntrega(
       tareaId,
       estudianteId,
-      peticion.user.usuarioId,
+      Number(peticion.user.usuarioId),
       peticion.user.rol,
     );
   }
@@ -103,13 +103,13 @@ export class AulaVirtualController {
     summary: 'Eliminar calificacion mediante borrado logico (soft delete)',
   })
   eliminarCalificacion(
-    @Param('entregaId') entregaId: string,
+    @Param('entregaId', ParseIntPipe) entregaId: number,
     @Body() dto: EliminarCalificacionDto,
     @Req() peticion: any,
   ) {
     return this.aulaVirtualService.eliminarCalificacionSoft(
       entregaId,
-      peticion.user.usuarioId,
+      Number(peticion.user.usuarioId),
       peticion.user.rol,
       dto.motivoCambio,
     );
@@ -126,7 +126,7 @@ export class AulaVirtualController {
     summary: 'Consultar definitiva anual y desglose por periodo',
   })
   definitivaAnual(
-    @Param('estudianteId') estudianteId: string,
+    @Param('estudianteId', ParseIntPipe) estudianteId: number,
     @Param('anio', ParseIntPipe) anio: number,
   ) {
     return this.aulaVirtualService.calcularDefinitivaAnual(estudianteId, anio);

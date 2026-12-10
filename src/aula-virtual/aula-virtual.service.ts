@@ -38,9 +38,18 @@ export class AulaVirtualService {
     return 0;
   }
 
-  async crearTarea(dto: CrearTareaDto, usuarioId: string, rol: RolUsuario) {
+  async crearTarea(
+    dto: CrearTareaDto,
+    usuarioId: number,
+    rol: RolUsuario,
+  ) {
+    const grupoId = Number(dto.grupoId);
+    const docenteId = Number(usuarioId);
+    const periodoObjetivoId =
+      dto.periodoId !== undefined ? Number(dto.periodoId) : undefined;
+
     const grupo = await this.prisma.grupo.findUnique({
-      where: { id: dto.grupoId },
+      where: { id: grupoId },
       include: { periodo: true },
     });
 
@@ -48,18 +57,18 @@ export class AulaVirtualService {
       throw new NotFoundException('Grupo no encontrado');
     }
 
-    if (rol === RolUsuario.MAESTRO && grupo.maestroId !== usuarioId) {
+    if (rol === RolUsuario.MAESTRO && grupo.maestroId !== docenteId) {
       throw new ForbiddenException(
         'Solo puedes crear tareas en los grupos que tienes asignados',
       );
     }
 
-    const periodoObjetivoId = dto.periodoId ?? grupo.periodoId;
-
     const tareasExistentes = await this.prisma.tarea.findMany({
       where: {
-        grupoId: dto.grupoId,
-        ...(periodoObjetivoId ? { grupo: { periodoId: periodoObjetivoId } } : {}),
+        grupoId,
+        ...(periodoObjetivoId !== undefined
+          ? { grupo: { periodoId: periodoObjetivoId } }
+          : {}),
       },
     });
 
@@ -82,7 +91,7 @@ export class AulaVirtualService {
 
     return this.prisma.tarea.create({
       data: {
-        grupoId: dto.grupoId,
+        grupoId,
         titulo: dto.titulo,
         instrucciones: dto.descripcion ?? '',
         categoria: dto.categoria,
@@ -93,10 +102,13 @@ export class AulaVirtualService {
   }
 
   async registrarEntrega(
-    tareaId: string,
-    estudianteId: string,
+    tareaId: number,
+    estudianteId: number,
     dto: RegistrarEntregaDto,
   ) {
+    const idTarea = Number(tareaId);
+    const idEstudiante = Number(estudianteId);
+
     if (!dto.urlEntrega && !dto.archivoUrl && !dto.comentario) {
       throw new BadRequestException(
         'Debes enviar un enlace (urlEntrega), archivo (archivoUrl) o comentario',
@@ -104,13 +116,13 @@ export class AulaVirtualService {
     }
 
     const tarea = await this.prisma.tarea.findUnique({
-      where: { id: tareaId },
+      where: { id: idTarea },
       include: {
         grupo: {
           include: {
             matriculas: {
               where: {
-                estudianteId,
+                estudianteId: idEstudiante,
                 estado: EstadoMatricula.INSCRITO,
               },
             },
@@ -132,8 +144,8 @@ export class AulaVirtualService {
     const entregaPrevia = await this.prisma.entrega.findUnique({
       where: {
         tareaId_estudianteId: {
-          tareaId,
-          estudianteId,
+          tareaId: idTarea,
+          estudianteId: idEstudiante,
         },
       },
     });
@@ -153,8 +165,8 @@ export class AulaVirtualService {
 
     return this.prisma.entrega.create({
       data: {
-        tareaId,
-        estudianteId,
+        tareaId: idTarea,
+        estudianteId: idEstudiante,
         urlEnlace: dto.urlEntrega ?? null,
         urlArchivo: dto.archivoUrl ?? null,
         contenidoTexto: dto.comentario ?? null,
@@ -163,17 +175,20 @@ export class AulaVirtualService {
   }
 
   async calificarOEditarEntrega(
-    entregaId: string,
+    entregaId: number,
     dto: CalificarEntregaDto,
-    docenteId: string,
+    docenteId: number,
     rol: RolUsuario,
   ) {
+    const idEntrega = Number(entregaId);
+    const idDocente = Number(docenteId);
+
     if (dto.nota < 0 || dto.nota > 5) {
       throw new BadRequestException('La calificacion debe estar entre 0.0 y 5.0');
     }
 
     const entrega = await this.prisma.entrega.findUnique({
-      where: { id: entregaId },
+      where: { id: idEntrega },
       include: {
         tarea: {
           include: {
@@ -187,7 +202,10 @@ export class AulaVirtualService {
       throw new NotFoundException('Entrega no encontrada');
     }
 
-    if (rol === RolUsuario.MAESTRO && entrega.tarea.grupo.maestroId !== docenteId) {
+    if (
+      rol === RolUsuario.MAESTRO &&
+      entrega.tarea.grupo.maestroId !== idDocente
+    ) {
       throw new ForbiddenException(
         'No tienes permiso para calificar entregas de este grupo',
       );
@@ -200,13 +218,13 @@ export class AulaVirtualService {
     const notaFinal = tieneEvidenciaEntrega ? dto.nota : 0;
 
     return this.prisma.entrega.update({
-      where: { id: entregaId },
+      where: { id: idEntrega },
       data: {
         retroalimentacion:
           dto.retroalimentacion ??
           `Nota: ${notaFinal.toFixed(1)}${
             dto.motivoCambio ? ` | Motivo: ${dto.motivoCambio}` : ''
-          } (Docente: ${docenteId})`,
+          } (Docente: ${idDocente})`,
         activo: true,
         eliminadoEn: null,
       },
@@ -214,14 +232,18 @@ export class AulaVirtualService {
   }
 
   async registrarCeroPorNoEntrega(
-    tareaId: string,
-    estudianteId: string,
-    docenteId: string,
+    tareaId: number,
+    estudianteId: number,
+    docenteId: number,
     rol: RolUsuario,
     motivo?: string,
   ) {
+    const idTarea = Number(tareaId);
+    const idEstudiante = Number(estudianteId);
+    const idDocente = Number(docenteId);
+
     const tarea = await this.prisma.tarea.findUnique({
-      where: { id: tareaId },
+      where: { id: idTarea },
       include: { grupo: true },
     });
 
@@ -229,18 +251,21 @@ export class AulaVirtualService {
       throw new NotFoundException('Tarea no encontrada');
     }
 
-    if (rol === RolUsuario.MAESTRO && tarea.grupo.maestroId !== docenteId) {
+    if (rol === RolUsuario.MAESTRO && tarea.grupo.maestroId !== idDocente) {
       throw new ForbiddenException('No asignado a este grupo');
     }
 
     const existente = await this.prisma.entrega.findUnique({
       where: {
-        tareaId_estudianteId: { tareaId, estudianteId },
+        tareaId_estudianteId: {
+          tareaId: idTarea,
+          estudianteId: idEstudiante,
+        },
       },
     });
 
     const detalle =
-      motivo ?? `Nota 0.0 por falta de entrega (Registrado por: ${docenteId})`;
+      motivo ?? `Nota 0.0 por falta de entrega (Registrado por: ${idDocente})`;
 
     if (existente) {
       return this.prisma.entrega.update({
@@ -255,21 +280,24 @@ export class AulaVirtualService {
 
     return this.prisma.entrega.create({
       data: {
-        tareaId,
-        estudianteId,
+        tareaId: idTarea,
+        estudianteId: idEstudiante,
         retroalimentacion: detalle,
       },
     });
   }
 
   async eliminarCalificacionSoft(
-    entregaId: string,
-    docenteId: string,
+    entregaId: number,
+    docenteId: number,
     rol: RolUsuario,
     motivoCambio?: string,
   ) {
+    const idEntrega = Number(entregaId);
+    const idDocente = Number(docenteId);
+
     const entrega = await this.prisma.entrega.findUnique({
-      where: { id: entregaId },
+      where: { id: idEntrega },
       include: {
         tarea: {
           include: { grupo: true },
@@ -281,7 +309,10 @@ export class AulaVirtualService {
       throw new NotFoundException('Entrega no encontrada');
     }
 
-    if (rol === RolUsuario.MAESTRO && entrega.tarea.grupo.maestroId !== docenteId) {
+    if (
+      rol === RolUsuario.MAESTRO &&
+      entrega.tarea.grupo.maestroId !== idDocente
+    ) {
       throw new ForbiddenException('No asignado a este grupo');
     }
 
@@ -290,21 +321,23 @@ export class AulaVirtualService {
     }
 
     return this.prisma.entrega.update({
-      where: { id: entregaId },
+      where: { id: idEntrega },
       data: {
         activo: false,
         eliminadoEn: new Date(),
         retroalimentacion:
           motivoCambio ??
-          `Eliminada por borrado logico (Usuario: ${docenteId})`,
+          `Eliminada por borrado logico (Usuario: ${idDocente})`,
       },
     });
   }
 
-  async calcularDefinitivaAnual(estudianteId: string, anioEscolar: number) {
+  async calcularDefinitivaAnual(estudianteId: number, anioEscolar: number) {
+    const idEstudiante = Number(estudianteId);
+
     const matriculas = await this.prisma.matricula.findMany({
       where: {
-        estudianteId,
+        estudianteId: idEstudiante,
         estado: EstadoMatricula.INSCRITO,
         grupo: {
           periodo: {
@@ -321,7 +354,7 @@ export class AulaVirtualService {
               include: {
                 entregas: {
                   where: {
-                    estudianteId,
+                    estudianteId: idEstudiante,
                     activo: true,
                   },
                 },
@@ -402,14 +435,16 @@ export class AulaVirtualService {
       definitivasPorMateria.length > 0
         ? Number(
             (
-              definitivasPorMateria.reduce((acc, m) => acc + m.definitivaAnual, 0) /
-              definitivasPorMateria.length
+              definitivasPorMateria.reduce(
+                (acc, m) => acc + m.definitivaAnual,
+                0,
+              ) / definitivasPorMateria.length
             ).toFixed(2),
           )
         : 0;
 
     return {
-      estudianteId,
+      estudianteId: idEstudiante,
       anioEscolar,
       promedioGeneralAnual,
       definitivasPorMateria,

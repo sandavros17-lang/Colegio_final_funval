@@ -77,42 +77,43 @@ enum EstadoValidacionPago {
 }
 
 model Usuario {
-  id              String          @id @default(uuid())
-  correo          String          @unique
-  passwordHash    String          @map("password_hash")
-  nombreCompleto  String          @map("nombre_completo")
-  telefono        String
-  direccion       String
-  rol             RolUsuario
-  estadoOperativo EstadoOperativo @default(PENDIENTE_APROBACION) @map("estado_operativo")
-  creadoEn        DateTime        @default(now()) @map("creado_en")
-  actualizadoEn   DateTime        @updatedAt @map("actualizado_en")
+  id                       Int             @id @default(autoincrement())
+  numeroDocumentoIdentidad String          @unique @map("numero_documento_identidad")
+  correo                   String          @unique
+  passwordHash             String          @map("password_hash")
+  nombreCompleto           String          @map("nombre_completo")
+  telefono                 String
+  direccion                String
+  rol                      RolUsuario
+  estadoOperativo          EstadoOperativo @default(PENDIENTE_APROBACION) @map("estado_operativo")
+  creadoEn                 DateTime        @default(now()) @map("creado_en")
+  actualizadoEn            DateTime        @updatedAt @map("actualizado_en")
 
   perfilEstudiante   PerfilEstudiante?
   perfilDocente      PerfilDocente?
-  gruposImpartidos   Grupo[]              @relation("MaestroGrupos")
+  gruposImpartidos   Grupo[]                @relation("MaestroGrupos")
   matriculas         Matricula[]
   obligaciones       ObligacionFinanciera[]
-  pagosVerificados   Pago[]               @relation("VerificadorPagos")
+  pagosVerificados   Pago[]                 @relation("VerificadorPagos")
   entregas           Entrega[]
-  notasIngresadas    Entrega[]            @relation("NotaIngresadaPor")
-  notasAjustadas     Entrega[]            @relation("NotaAjustadaPor")
-  notasEliminadas    Entrega[]            @relation("NotaEliminadaPor")
-  registrosAuditoria RegistroAuditoria[]  @relation("AutorAuditoria")
+  notasIngresadas    Entrega[]              @relation("NotaIngresadaPor")
+  notasAjustadas     Entrega[]              @relation("NotaAjustadaPor")
+  notasEliminadas    Entrega[]              @relation("NotaEliminadaPor")
+  registrosAuditoria RegistroAuditoria[]    @relation("AutorAuditoria")
 
   @@map("usuarios")
 }
 
 model PerfilEstudiante {
-  usuarioId          String  @id @map("usuario_id")
-  codigoMatricula    String  @unique @map("codigo_matricula")
-  grado              String
-  matriculaCompleta  Boolean @default(false) @map("matricula_completa")
-  nombreAcudiente    String  @map("nombre_acudiente")
-  telefonoAcudiente  String  @map("telefono_acudiente")
-  copiaDocumentoId   String? @map("copia_documento_id")
+  usuarioId            Int     @id @map("usuario_id")
+  codigoMatricula      String  @unique @map("codigo_matricula")
+  grado                String
+  matriculaCompleta    Boolean @default(false) @map("matricula_completa")
+  nombreAcudiente      String  @map("nombre_acudiente")
+  telefonoAcudiente    String  @map("telefono_acudiente")
+  copiaDocumentoId     String? @map("copia_documento_id")
   comprobanteDireccion String? @map("comprobante_direccion")
-  certificadoNotas   String? @map("certificado_notas")
+  certificadoNotas     String? @map("certificado_notas")
 
   usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
 
@@ -120,7 +121,7 @@ model PerfilEstudiante {
 }
 
 model PerfilDocente {
-  usuarioId         String   @id @map("usuario_id")
+  usuarioId         Int      @id @map("usuario_id")
   especialidad      String
   fechaContratacion DateTime @map("fecha_contratacion")
 
@@ -130,7 +131,7 @@ model PerfilDocente {
 }
 
 model PeriodoAcademico {
-  id            String       @id @default(uuid())
+  id            Int          @id @default(autoincrement())
   anioEscolar   Int          @map("anio_escolar")
   numeroPeriodo Int          @map("numero_periodo")
   tipoSemestre  TipoSemestre @default(SEMESTRE_A) @map("tipo_semestre")
@@ -147,7 +148,7 @@ model PeriodoAcademico {
 }
 
 model Materia {
-  id               String  @id @default(uuid())
+  id               Int     @id @default(autoincrement())
   codigo           String  @unique
   nombre           String
   grado            String
@@ -162,10 +163,10 @@ model Materia {
 }
 
 model Grupo {
-  id          String @id @default(uuid())
-  periodoId   String @map("periodo_id")
-  materiaId   String @map("materia_id")
-  maestroId   String @map("maestro_id")
+  id          Int    @id @default(autoincrement())
+  periodoId   Int    @map("periodo_id")
+  materiaId   Int    @map("materia_id")
+  maestroId   Int    @map("maestro_id")
   codigoGrupo String @map("codigo_grupo")
   cupoMaximo  Int    @default(25) @map("cupo_maximo")
 
@@ -181,8 +182,8 @@ model Grupo {
 }
 
 model BloqueHorario {
-  id            String        @id @default(uuid())
-  grupoId       String        @map("grupo_id")
+  id            Int           @id @default(autoincrement())
+  grupoId       Int           @map("grupo_id")
   diaSemana     DiaSemana     @map("dia_semana")
   franjaHoraria FranjaHoraria @map("franja_horaria")
   horaInicio    String        @map("hora_inicio")
@@ -195,9 +196,9 @@ model BloqueHorario {
 }
 
 model Matricula {
-  id           String          @id @default(uuid())
-  estudianteId String          @map("estudiante_id")
-  grupoId      String          @map("grupo_id")
+  id           Int             @id @default(autoincrement())
+  estudianteId Int             @map("estudiante_id")
+  grupoId      Int             @map("grupo_id")
   estado       EstadoMatricula @default(INSCRITO)
   inscritoEn   DateTime        @default(now()) @map("inscrito_en")
 
@@ -209,8 +210,8 @@ model Matricula {
 }
 
 model ObligacionFinanciera {
-  id               String             @id @default(uuid())
-  estudianteId     String             @map("estudiante_id")
+  id               Int                @id @default(autoincrement())
+  estudianteId     Int                @map("estudiante_id")
   anioEscolar      Int                @map("anio_escolar")
   tipoSemestre     TipoSemestre?      @map("tipo_semestre")
   mesCobro         Int?               @map("mes_cobro")
@@ -228,14 +229,14 @@ model ObligacionFinanciera {
 }
 
 model Pago {
-  id                String               @id @default(uuid())
-  obligacionId      String               @map("obligacion_id")
+  id                Int                  @id @default(autoincrement())
+  obligacionId      Int                  @map("obligacion_id")
   montoPagado       Decimal              @map("monto_pagado") @db.Decimal(12, 2)
   metodoPago        MetodoPago           @map("metodo_pago")
   pagoVerificado    Boolean              @default(false) @map("pago_verificado")
   estadoValidacion  EstadoValidacionPago @default(PENDIENTE) @map("estado_validacion")
   referenciaExterna String?              @map("referencia_externa")
-  verificadoPorId   String?              @map("verificado_por_id")
+  verificadoPorId   Int?                 @map("verificado_por_id")
   verificadoEn      DateTime?            @map("verificado_en")
   creadoEn          DateTime             @default(now()) @map("creado_en")
 
@@ -246,14 +247,14 @@ model Pago {
 }
 
 model Tarea {
-  id            String             @id @default(uuid())
-  grupoId       String             @map("grupo_id")
-  titulo        String
-  instrucciones String
-  categoria     CategoriaActividad
-  porcentajePeso Decimal           @map("porcentaje_peso") @db.Decimal(5, 2)
-  fechaEntrega  DateTime           @map("fecha_entrega")
-  creadoEn      DateTime           @default(now()) @map("creado_en")
+  id             Int                @id @default(autoincrement())
+  grupoId        Int                @map("grupo_id")
+  titulo         String
+  instrucciones  String
+  categoria      CategoriaActividad
+  porcentajePeso Decimal            @map("porcentaje_peso") @db.Decimal(5, 2)
+  fechaEntrega   DateTime           @map("fecha_entrega")
+  creadoEn       DateTime           @default(now()) @map("creado_en")
 
   grupo    Grupo     @relation(fields: [grupoId], references: [id], onDelete: Cascade)
   entregas Entrega[]
@@ -262,9 +263,9 @@ model Tarea {
 }
 
 model Entrega {
-  id                 String    @id @default(uuid())
-  tareaId            String    @map("tarea_id")
-  estudianteId       String    @map("estudiante_id")
+  id                 Int       @id @default(autoincrement())
+  tareaId            Int       @map("tarea_id")
+  estudianteId       Int       @map("estudiante_id")
   contenidoTexto     String?   @map("contenido_texto")
   urlEnlace          String?   @map("url_enlace")
   urlArchivo         String?   @map("url_archivo")
@@ -272,11 +273,11 @@ model Entrega {
   retroalimentacion  String?
   activo             Boolean   @default(true)
   entregadoEn        DateTime  @default(now()) @map("entregado_en")
-  notaIngresadaPorId String?   @map("nota_ingresada_por_id")
+  notaIngresadaPorId Int?      @map("nota_ingresada_por_id")
   notaIngresadaEn    DateTime? @map("nota_ingresada_en")
-  notaAjustadaPorId  String?   @map("nota_ajustada_por_id")
+  notaAjustadaPorId  Int?      @map("nota_ajustada_por_id")
   notaAjustadaEn     DateTime? @map("nota_ajustada_en")
-  eliminadoPorId     String?   @map("eliminado_por_id")
+  eliminadoPorId     Int?      @map("eliminado_por_id")
   eliminadoEn        DateTime? @map("eliminado_en")
 
   tarea            Tarea    @relation(fields: [tareaId], references: [id], onDelete: Cascade)
@@ -290,8 +291,8 @@ model Entrega {
 }
 
 model RegistroAuditoria {
-  id         String   @id @default(uuid())
-  usuarioId  String?  @map("usuario_id")
+  id         Int      @id @default(autoincrement())
+  usuarioId  Int?     @map("usuario_id")
   metodoHttp String   @map("metodo_http")
   ruta       String
   entidad    String?

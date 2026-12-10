@@ -3,6 +3,7 @@ import {
   Controller,
   Get,
   Param,
+  ParseIntPipe,
   Post,
   Req,
   UseGuards,
@@ -82,7 +83,9 @@ export class FinanzasController {
   @ApiOperation({
     summary: 'Historial financiero multianual de un estudiante (RECTOR)',
   })
-  historialPorEstudiante(@Param('estudianteId') estudianteId: string) {
+ historialPorEstudiante(
+    @Param('estudianteId', ParseIntPipe) estudianteId: number,
+  ) {
     return this.finanzasService.historialMultianualRector(estudianteId);
   }
 }

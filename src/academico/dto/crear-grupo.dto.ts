@@ -4,23 +4,25 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
-  IsUUID,
   Max,
   Min,
 } from 'class-validator';
 
 export class CrearGrupoDto {
-  @ApiProperty()
-  @IsUUID()
-  periodoId: string;
+  @ApiProperty({ example: 1 })
+  @IsInt()
+  @Min(1)
+  periodoId: number;
 
-  @ApiProperty()
-  @IsUUID()
-  materiaId: string;
+  @ApiProperty({ example: 1 })
+  @IsInt()
+  @Min(1)
+  materiaId: number;
 
-  @ApiProperty()
-  @IsUUID()
-  maestroId: string;
+  @ApiProperty({ example: 2 })
+  @IsInt()
+  @Min(1)
+  maestroId: number;
 
   @ApiProperty({ example: '8A' })
   @IsString()
