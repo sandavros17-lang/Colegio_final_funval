@@ -10,6 +10,7 @@ import {
   Post,
   Query,
   UseGuards,
+  Req,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { RolUsuario } from '@prisma/client';
@@ -97,6 +98,20 @@ export class UsuariosController {
     return this.usuariosService.solicitarBorradoDefinitivo(
       id,
       dto.confirmarBorradoDefinitivo,
+    );
+  }
+
+  @Patch(':id/estado-personal')
+  @Roles(RolUsuario.RECTOR)
+  cambiarEstadoPersonal(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: CambiarEstadoUsuarioDto,
+    @Req() req: any,
+  ) {
+    return this.usuariosService.cambiarEstadoPersonal(
+      id,
+      dto.estadoOperativo,
+      req.user?.id ?? req.user?.sub,
     );
   }
 }

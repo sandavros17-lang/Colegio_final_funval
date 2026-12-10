@@ -318,4 +318,52 @@ export class UsuariosService {
 
     return usuarios.map(({ passwordHash: _, ...rest }) => rest);
   }
+
+  async cambiarEstadoPersonal(
+    personalId: number,
+    nuevoEstado: EstadoOperativo,
+    solicitanteId?: number,
+  ) {
+    const idPersonal = Number(personalId);
+
+    const usuario = await this.prisma.usuario.findUnique({
+      where: { id: idPersonal },
+    });
+
+    if (!usuario) {
+      throw new NotFoundException('Usuario no encontrado');
+    }
+
+    if (
+      usuario.rol !== RolUsuario.COORDINADOR &&
+      usuario.rol !== RolUsuario.MAESTRO
+    ) {
+      throw new BadRequestException(
+        'Este endpoint solo aplica para usuarios con rol COORDINADOR o MAESTRO',
+      );
+    }
+
+    if (
+      nuevoEstado !== EstadoOperativo.ACTIVO &&
+      nuevoEstado !== EstadoOperativo.INACTIVO
+    ) {
+      throw new BadRequestException(
+        'Solo se permite cambiar manualmente entre ACTIVO e INACTIVO',
+      );
+    }
+
+    if (solicitanteId && Number(solicitanteId) === idPersonal) {
+      throw new BadRequestException(
+        'No puedes cambiar tu propio estado operativo desde este endpoint',
+      );
+    }
+
+    const actualizado = await this.prisma.usuario.update({
+      where: { id: idPersonal },
+      data: { estadoOperativo: nuevoEstado },
+    });
+
+    const { passwordHash: _, ...sinClave } = actualizado;
+    return sinClave;
+  }
 }
