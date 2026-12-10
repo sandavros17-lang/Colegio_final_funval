@@ -157,15 +157,16 @@ export class UsuariosService {
 
     const passwordHash = await bcrypt.hash(dto.contrasena, 10);
 
-    const usuario = await this.prisma.usuario.create({
-      data: {
-        nombreCompleto: dto.nombreCompleto,
-        correo: dto.correo,
-        telefono: dto.telefono,
-        passwordHash,
-        rol: dto.rol,
-        estadoOperativo: EstadoOperativo.ACTIVO,
-      } as any,
+   const usuario = await this.prisma.usuario.create({
+  data: {
+    nombreCompleto: dto.nombreCompleto,
+    correo: dto.correo,
+    telefono: dto.telefono,
+    direccion: dto.direccion,
+    passwordHash,
+    rol: dto.rol,
+    estadoOperativo: EstadoOperativo.ACTIVO,
+  } as any,
     });
 
     const { passwordHash: _, ...sinClave } = usuario;
