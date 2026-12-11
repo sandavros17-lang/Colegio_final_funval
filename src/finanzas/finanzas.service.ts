@@ -365,11 +365,10 @@ export class FinanzasService {
           montoPagado: dto.montoPagado,
           metodoPago: dto.metodoPago,
           referenciaExterna: dto.referenciaExterna ?? null,
-          pagoVerificado: verificadoAutomatico,
           estadoValidacion: verificadoAutomatico
             ? EstadoValidacionPago.APROBADO
             : EstadoValidacionPago.PENDIENTE,
-          registradoPorId: idUsuario,
+          
         },
       });
 
