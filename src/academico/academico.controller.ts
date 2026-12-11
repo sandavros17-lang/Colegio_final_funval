@@ -170,4 +170,16 @@ actualizarMateria(
   ) {
     return this.academicoService.actualizarMatricula(id, dto);
   }
+
+  @Get('grupos')
+  @Roles(
+    RolUsuario.RECTOR,
+    RolUsuario.COORDINADOR,
+    RolUsuario.MAESTRO,
+    RolUsuario.ESTUDIANTE,
+  )
+  @ApiOperation({ summary: 'Listar grupos creados con materia, periodo, maestro y horarios' })
+  listarGrupos() {
+    return this.academicoService.listarGrupos();
+  }
 }

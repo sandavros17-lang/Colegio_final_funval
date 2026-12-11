@@ -167,4 +167,28 @@ export class AulaVirtualController {
       semestre,
     );
   }
+
+  @Get('mis-tareas')
+  @ApiOperation({
+    summary: 'Consultar tareas del estudiante con su entrega y retroalimentacion',
+  })
+  consultarMisTareas(
+    @Req() peticion: any,
+    @Query('estudianteId') estudianteIdQuery?: string,
+  ) {
+    const rol = peticion.user?.rol;
+    const usuarioAutenticadoId = Number(
+      peticion.user?.usuarioId ?? peticion.user?.sub ?? peticion.user?.id,
+    );
+
+    const objetivoId =
+      (rol === RolUsuario.RECTOR || rol === RolUsuario.COORDINADOR) &&
+      estudianteIdQuery
+        ? Number(estudianteIdQuery)
+        : usuarioAutenticadoId;
+
+    return this.aulaVirtualService.consultarTareasEstudianteConRetroalimentacion(
+      objetivoId,
+    );
+  }
 }

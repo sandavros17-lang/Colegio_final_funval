@@ -507,28 +507,27 @@ export class AulaVirtualService {
     }
 
     const entregas = await this.prisma.entrega.findMany({
-      where: {
-        estudianteId: idEstudiante,
-        tarea: {
-          grupo: {
-            periodo: filtroPeriodo,
-          },
-        },
+  where: {
+    estudianteId: idEstudiante,
+    tarea: {
+      grupo: {
+        periodo: filtroPeriodo,
       },
+    },
+  },
+  include: {
+    tarea: {
       include: {
-        calificacion: true,
-        tarea: {
+        grupo: {
           include: {
-            grupo: {
-              include: {
-                materia: true,
-                periodo: true,
-              },
-            },
+            materia: true,
+            periodo: true,
           },
         },
       },
-    });
+    },
+  },
+});
 
     const porMateria = new Map<
       number,
@@ -548,12 +547,25 @@ export class AulaVirtualService {
       }
     >();
 
-    for (const ent of entregas) {
+for (const ent of entregas) {
+      if (!ent.activo || ent.eliminadoEn) {
+        continue;
+      }
+
       const grupo = ent.tarea.grupo;
       const materia = grupo.materia;
       const periodo = grupo.periodo;
       const peso = Number(ent.tarea.porcentajePeso ?? 0);
-      const nota = Number(ent.calificacion ?? 0);
+
+      const tieneEvidencia = Boolean(
+        ent.urlEnlace || ent.urlArchivo || ent.contenidoTexto,
+      );
+      const notaDesdeTexto = this.extraerNotaDeRetroalimentacion(
+        ent.retroalimentacion,
+        tieneEvidencia,
+      );
+      const notaColumna = Number(ent.calificacion ?? 0);
+      const nota = notaColumna > 0 ? notaColumna : notaDesdeTexto;
 
       if (!porMateria.has(materia.id)) {
         porMateria.set(materia.id, {
@@ -616,6 +628,119 @@ export class AulaVirtualService {
       semestre: semestre ?? null,
       promedioSemestral,
       materias,
+    };
+  }
+
+  async consultarTareasEstudianteConRetroalimentacion(estudianteId: number) {
+    const idEstudiante = Number(estudianteId);
+
+    const estudiante = await this.prisma.usuario.findUnique({
+      where: { id: idEstudiante },
+      select: {
+        id: true,
+        nombreCompleto: true,
+        correo: true,
+      },
+    });
+
+    if (!estudiante) {
+      throw new NotFoundException('Estudiante no encontrado');
+    }
+
+    const matriculas = await this.prisma.matricula.findMany({
+      where: {
+        estudianteId: idEstudiante,
+        estado: EstadoMatricula.INSCRITO,
+      },
+      include: {
+        grupo: {
+          include: {
+            materia: true,
+            periodo: true,
+            tareas: {
+              orderBy: {
+                fechaEntrega: 'asc',
+              },
+              include: {
+                entregas: {
+                  where: {
+                    estudianteId: idEstudiante,
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    const tareas = matriculas.flatMap((matricula) =>
+      matricula.grupo.tareas.map((tarea) => {
+        const entrega = tarea.entregas[0] ?? null;
+        const activa = Boolean(entrega && entrega.activo && !entrega.eliminadoEn);
+        const tieneEvidencia = Boolean(
+          entrega &&
+            (entrega.urlEnlace || entrega.urlArchivo || entrega.contenidoTexto),
+        );
+
+        const calificacionCalculada =
+          entrega && activa
+            ? Number(entrega.calificacion) > 0
+              ? Number(entrega.calificacion)
+              : this.extraerNotaDeRetroalimentacion(
+                  entrega.retroalimentacion,
+                  tieneEvidencia,
+                )
+            : null;
+
+        return {
+          tareaId: tarea.id,
+          titulo: tarea.titulo,
+          instrucciones: tarea.instrucciones,
+          categoria: tarea.categoria,
+          porcentajePeso: Number(tarea.porcentajePeso),
+          fechaEntrega: tarea.fechaEntrega,
+          materia: {
+            id: matricula.grupo.materia.id,
+            codigo: matricula.grupo.materia.codigo,
+            nombre: matricula.grupo.materia.nombre,
+          },
+          grupo: {
+            id: matricula.grupo.id,
+            codigoGrupo: matricula.grupo.codigoGrupo,
+          },
+          periodo: {
+            id: matricula.grupo.periodo.id,
+            nombre: matricula.grupo.periodo.nombre,
+            anioEscolar: matricula.grupo.periodo.anioEscolar,
+            numeroPeriodo: matricula.grupo.periodo.numeroPeriodo,
+          },
+          entrega: entrega
+            ? {
+                entregaId: entrega.id,
+                activa,
+                entregadoEn: entrega.entregadoEn,
+                contenidoTexto: entrega.contenidoTexto,
+                urlEnlace: entrega.urlEnlace,
+                urlArchivo: entrega.urlArchivo,
+                calificacion: calificacionCalculada,
+                retroalimentacion: activa ? entrega.retroalimentacion : null,
+                eliminada: !activa,
+              }
+            : null,
+          estado: !entrega
+            ? 'SIN_ENTREGAR'
+            : !activa
+              ? 'CALIFICACION_ELIMINADA'
+              : 'ENTREGADA',
+        };
+      }),
+    );
+
+    return {
+      estudiante,
+      totalTareas: tareas.length,
+      tareas,
     };
   }
 }
