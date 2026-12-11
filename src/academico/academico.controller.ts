@@ -21,6 +21,10 @@ import { CrearMateriaDto } from './dto/crear-materia.dto';
 import { CrearGrupoDto } from './dto/crear-grupo.dto';
 import { AsignarBloqueHorarioDto } from './dto/asignar-bloque-horario.dto';
 import { MatricularEstudianteDto } from './dto/matricular-estudiante.dto';
+import { ActualizarMateriaDto } from './dto/actualizar-materia.dto';
+import { ActualizarGrupoDto } from './dto/actualizar-grupo.dto';
+import { ActualizarHorarioDto } from './dto/actualizar-horario.dto';
+import { ActualizarMatriculaDto } from './dto/actualizar-matricula.dto';
 
 @ApiTags('Academico')
 @ApiBearerAuth()
@@ -125,5 +129,45 @@ export class AcademicoController {
     return this.academicoService.consultarHorarioEstudiante(
       peticion.user.usuarioId,
     );
+  }
+
+@Patch('materias/:id')
+@Roles(RolUsuario.RECTOR, RolUsuario.COORDINADOR)
+@ApiOperation({ summary: 'Editar una materia existente' })
+actualizarMateria(
+@Param('id', ParseIntPipe) id: number,
+@Body() dto: ActualizarMateriaDto,
+) {
+  return this.academicoService.actualizarMateria(id, dto);
+}
+
+@Patch('grupos/:id')
+  @Roles(RolUsuario.RECTOR, RolUsuario.COORDINADOR)
+  @ApiOperation({ summary: 'Editar un grupo existente' })
+  actualizarGrupo(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: ActualizarGrupoDto,
+  ) {
+    return this.academicoService.actualizarGrupo(id, dto);
+  }
+
+  @Patch('horarios/:id')
+  @Roles(RolUsuario.RECTOR, RolUsuario.COORDINADOR)
+  @ApiOperation({ summary: 'Editar un bloque de horario existente' })
+  actualizarHorario(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: ActualizarHorarioDto,
+  ) {
+    return this.academicoService.actualizarHorario(id, dto);
+  }
+
+  @Patch('matriculas/:id')
+  @Roles(RolUsuario.RECTOR, RolUsuario.COORDINADOR)
+  @ApiOperation({ summary: 'Editar una matricula existente' })
+  actualizarMatricula(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: ActualizarMatriculaDto,
+  ) {
+    return this.academicoService.actualizarMatricula(id, dto);
   }
 }

@@ -19,6 +19,10 @@ import { AsignarBloqueHorarioDto } from './dto/asignar-bloque-horario.dto';
 import { CrearGrupoDto } from './dto/crear-grupo.dto';
 import { CrearMateriaDto } from './dto/crear-materia.dto';
 import { MatricularEstudianteDto } from './dto/matricular-estudiante.dto';
+import { ActualizarMateriaDto } from './dto/actualizar-materia.dto';
+import { ActualizarGrupoDto } from './dto/actualizar-grupo.dto';
+import { ActualizarHorarioDto } from './dto/actualizar-horario.dto';
+import { ActualizarMatriculaDto } from './dto/actualizar-matricula.dto';
 
 const MAX_CREDITOS_SEMESTRE = 20;
 const MAX_ESTUDIANTES_POR_GRUPO = 25;
@@ -524,5 +528,68 @@ export class AcademicoService {
       limiteCreditosPorSemestre: MAX_CREDITOS_SEMESTRE,
       matriculas,
     };
+  }
+async actualizarMateria(id: number, dto: ActualizarMateriaDto) {
+  const materiaId = Number(id);
+  const existe = await this.prisma.materia.findUnique({
+    where: { id: materiaId },
+  });
+
+  if (!existe) {
+    throw new NotFoundException('Materia no encontrada');
+  }
+
+  return this.prisma.materia.update({
+    where: { id: materiaId },
+    data: dto,
+  });
+}
+
+async actualizarGrupo(id: number, dto: ActualizarGrupoDto) {
+    const grupoId = Number(id);
+    const existe = await this.prisma.grupo.findUnique({
+      where: { id: grupoId },
+    });
+
+    if (!existe) {
+      throw new NotFoundException('Grupo no encontrado');
+    }
+
+    return this.prisma.grupo.update({
+      where: { id: grupoId },
+      data: dto,
+    });
+  }
+
+  async actualizarHorario(id: number, dto: ActualizarHorarioDto) {
+  const horarioId = Number(id);
+  const existe = await this.prisma.bloqueHorario.findUnique({
+    where: { id: horarioId },
+  });
+
+  if (!existe) {
+    throw new NotFoundException('Horario no encontrado');
+  }
+
+  return this.prisma.bloqueHorario.update({
+    where: { id: horarioId },
+    data: dto,
+  });
+}
+
+  async actualizarMatricula(id: number, dto: ActualizarMatriculaDto) {
+    const matriculaId = Number(id);
+    const existe = await this.prisma.matricula.findUnique({
+      where: { id: matriculaId },
+    });
+
+    if (!existe) {
+      throw new NotFoundException('Matricula no encontrada');
+    }
+
+    return this.prisma.matricula.update({
+      where: { id: matriculaId },
+      data: dto,
+    });
   }
 }
