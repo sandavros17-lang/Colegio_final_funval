@@ -21,6 +21,7 @@ import { CrearTareaDto } from './dto/crear-tarea.dto';
 import { RegistrarEntregaDto } from './dto/registrar-entrega.dto';
 import { CalificarEntregaDto } from './dto/calificar-entrega.dto';
 import { EliminarCalificacionDto } from './dto/eliminar-calificacion.dto';
+import { ActualizarTareaDto } from './dto/actualizar-tarea.dto';
 
 @ApiTags('Aula Virtual')
 @ApiBearerAuth()
@@ -131,4 +132,14 @@ export class AulaVirtualController {
   ) {
     return this.aulaVirtualService.calcularDefinitivaAnual(estudianteId, anio);
   }
+
+  @Patch('tareas/:id')
+  @Roles(RolUsuario.MAESTRO, RolUsuario.COORDINADOR, RolUsuario.RECTOR)
+  @ApiOperation({ summary: 'Editar una tarea o evaluacion existente' })
+  actualizarTarea(
+  @Param('id', ParseIntPipe) id: number,
+  @Body() dto: ActualizarTareaDto,
+) {
+  return this.aulaVirtualService.actualizarTarea(id, dto);
+}
 }

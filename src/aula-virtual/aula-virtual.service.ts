@@ -10,6 +10,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { CrearTareaDto } from './dto/crear-tarea.dto';
 import { RegistrarEntregaDto } from './dto/registrar-entrega.dto';
 import { CalificarEntregaDto } from './dto/calificar-entrega.dto';
+import { ActualizarTareaDto } from './dto/actualizar-tarea.dto';
 
 @Injectable()
 export class AulaVirtualService {
@@ -450,5 +451,29 @@ export class AulaVirtualService {
       definitivasPorMateria,
       detallePorPeriodo: detalleMaterias,
     };
+  }
+
+  async actualizarTarea(id: number, dto: ActualizarTareaDto) {
+    const tareaId = Number(id);
+    const existe = await this.prisma.tarea.findUnique({
+      where: { id: tareaId },
+    });
+
+    if (!existe) {
+      throw new NotFoundException('Tarea no encontrada');
+    }
+
+    return this.prisma.tarea.update({
+      where: { id: tareaId },
+      data: {
+        ...(dto.titulo !== undefined && { titulo: dto.titulo }),
+        ...(dto.descripcion !== undefined && { descripcion: dto.descripcion }),
+        ...(dto.porcentaje !== undefined && { porcentaje: dto.porcentaje }),
+        ...(dto.categoria !== undefined && { categoria: dto.categoria }),
+        ...(dto.fechaEntrega !== undefined && {
+          fechaEntrega: new Date(dto.fechaEntrega),
+        }),
+      },
+    });
   }
 }
