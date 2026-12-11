@@ -476,4 +476,146 @@ export class AulaVirtualService {
       },
     });
   }
+
+  async consultarDefinitivaSemestral(
+    estudianteId: number,
+    anioEscolar: number,
+    numeroPeriodo?: number,
+    semestre?: string,
+  ) {
+    const idEstudiante = Number(estudianteId);
+    const anio = Number(anioEscolar);
+
+    const estudiante = await this.prisma.usuario.findUnique({
+      where: { id: idEstudiante },
+    });
+
+    if (!estudiante) {
+      throw new NotFoundException('Estudiante no encontrado');
+    }
+
+    const filtroPeriodo: Record<string, unknown> = {
+      anioEscolar: anio,
+    };
+
+    if (numeroPeriodo !== undefined) {
+      filtroPeriodo.numeroPeriodo = Number(numeroPeriodo);
+    }
+
+    if (semestre) {
+      filtroPeriodo.semestre = semestre;
+    }
+
+    const entregas = await this.prisma.entrega.findMany({
+      where: {
+        estudianteId: idEstudiante,
+        tarea: {
+          grupo: {
+            periodo: filtroPeriodo,
+          },
+        },
+      },
+      include: {
+        calificacion: true,
+        tarea: {
+          include: {
+            grupo: {
+              include: {
+                materia: true,
+                periodo: true,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    const porMateria = new Map<
+      number,
+      {
+        materiaId: number;
+        codigo: string;
+        nombre: string;
+        creditos: number;
+        periodo: {
+          id: number;
+          anioEscolar: number;
+          numeroPeriodo: number;
+        };
+        sumaPonderada: number;
+        sumaPesos: number;
+        cantidadTareas: number;
+      }
+    >();
+
+    for (const ent of entregas) {
+      const grupo = ent.tarea.grupo;
+      const materia = grupo.materia;
+      const periodo = grupo.periodo;
+      const peso = Number(ent.tarea.porcentajePeso ?? 0);
+      const nota = Number(ent.calificacion ?? 0);
+
+      if (!porMateria.has(materia.id)) {
+        porMateria.set(materia.id, {
+          materiaId: materia.id,
+          codigo: materia.codigo,
+          nombre: materia.nombre,
+          creditos: materia.creditos,
+          periodo: {
+            id: periodo.id,
+            anioEscolar: periodo.anioEscolar,
+            numeroPeriodo: periodo.numeroPeriodo,
+          },
+          sumaPonderada: 0,
+          sumaPesos: 0,
+          cantidadTareas: 0,
+        });
+      }
+
+      const item = porMateria.get(materia.id)!;
+      item.sumaPonderada += nota * peso;
+      item.sumaPesos += peso;
+      item.cantidadTareas += 1;
+    }
+
+    const materias = Array.from(porMateria.values()).map((m) => {
+      const definitivaMateria =
+        m.sumaPesos > 0
+          ? Number((m.sumaPonderada / m.sumaPesos).toFixed(2))
+          : 0;
+
+      return {
+        materiaId: m.materiaId,
+        codigo: m.codigo,
+        nombre: m.nombre,
+        creditos: m.creditos,
+        periodo: m.periodo,
+        cantidadTareas: m.cantidadTareas,
+        sumaPesos: m.sumaPesos,
+        definitivaMateria,
+      };
+    });
+
+    const totalCreditos = materias.reduce((acc, m) => acc + m.creditos, 0);
+    const promedioSemestral =
+      totalCreditos > 0
+        ? Number(
+            (
+              materias.reduce(
+                (acc, m) => acc + m.definitivaMateria * m.creditos,
+                0,
+              ) / totalCreditos
+            ).toFixed(2),
+          )
+        : 0;
+
+    return {
+      estudianteId: idEstudiante,
+      anioEscolar: anio,
+      numeroPeriodo: numeroPeriodo ?? null,
+      semestre: semestre ?? null,
+      promedioSemestral,
+      materias,
+    };
+  }
 }

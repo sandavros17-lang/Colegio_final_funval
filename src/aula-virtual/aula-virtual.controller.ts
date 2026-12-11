@@ -9,6 +9,7 @@ import {
   Post,
   Req,
   UseGuards,
+  Query,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { RolUsuario } from '@prisma/client';
@@ -142,4 +143,28 @@ export class AulaVirtualController {
 ) {
   return this.aulaVirtualService.actualizarTarea(id, dto);
 }
+
+@Get('definitiva-semestral/:estudianteId/:anio')
+  @ApiOperation({
+    summary:
+      'Consultar nota definitiva por materia dentro del semestre o periodo',
+  })
+  consultarDefinitivaSemestral(
+    @Param('estudianteId', ParseIntPipe) estudianteId: number,
+    @Param('anio', ParseIntPipe) anio: number,
+    @Query('numeroPeriodo') numeroPeriodo?: string,
+    @Query('semestre') semestre?: string,
+  ) {
+    const periodoNum =
+      numeroPeriodo !== undefined && numeroPeriodo !== ''
+        ? Number(numeroPeriodo)
+        : undefined;
+
+    return this.aulaVirtualService.consultarDefinitivaSemestral(
+      estudianteId,
+      anio,
+      periodoNum,
+      semestre,
+    );
+  }
 }
