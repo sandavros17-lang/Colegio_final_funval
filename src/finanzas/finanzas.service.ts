@@ -353,12 +353,12 @@ export class FinanzasService {
       );
     }
 
+    const esElectronico = dto.metodoPago === MetodoPago.ELECTRONICO;
     const verificadoAutomatico =
       dto.metodoPago === MetodoPago.EFECTIVO ||
-      dto.metodoPago === MetodoPago.TARJETA ||
-      dto.metodoPago === MetodoPago.ELECTRONICO;
+      dto.metodoPago === MetodoPago.TARJETA;
 
-    return this.prisma.$transaction(async (tx) => {
+    const pagoCreado = await this.prisma.$transaction(async (tx) => {
       const pago = await tx.pago.create({
         data: {
           obligacionId: obligacion.id,
@@ -369,11 +369,11 @@ export class FinanzasService {
           estadoValidacion: verificadoAutomatico
             ? EstadoValidacionPago.APROBADO
             : EstadoValidacionPago.PENDIENTE,
-          verificadoPorId: verificadoAutomatico && rol === RolUsuario.RECTOR ? idUsuario : null,
+          verificadoPorId:
+            verificadoAutomatico && rol === RolUsuario.RECTOR ? idUsuario : null,
           verificadoEn: verificadoAutomatico ? new Date() : null,
         },
       });
-    
 
       if (verificadoAutomatico) {
         await tx.obligacionFinanciera.update({
@@ -426,6 +426,32 @@ export class FinanzasService {
 
       return pago;
     });
+
+    if (!esElectronico) {
+      return pagoCreado;
+    }
+
+    const intencion = await this.crearIntencionMockPay({
+      pagoId: pagoCreado.id,
+      obligacionId: obligacion.id,
+      monto: Number(dto.montoPagado),
+      moneda: 'COP',
+    });
+
+    const pagoConReferencia = await this.prisma.pago.update({
+      where: { id: pagoCreado.id },
+      data: {
+        referenciaExterna:
+          intencion.referenciaExterna ?? pagoCreado.referenciaExterna,
+      },
+    });
+
+    return {
+      ...pagoConReferencia,
+      checkout_url: intencion.checkoutUrl,
+      checkoutUrl: intencion.checkoutUrl,
+      mockPay: intencion.raw,
+    };
   }
 
   async reporteMorososRector() {
@@ -485,5 +511,246 @@ export class FinanzasService {
       },
       orderBy: [{ anioEscolar: 'desc' }, { mesCobro: 'asc' }],
     });
+  }
+
+  private async crearIntencionMockPay(params: {
+    pagoId: number;
+    obligacionId: number;
+    monto: number;
+    moneda?: string;
+  }): Promise<{
+    referenciaExterna: string | null;
+    checkoutUrl: string | null;
+    raw: any;
+  }> {
+    const apiUrl = process.env.MOCK_PAY_API_URL;
+    const secretKey = process.env.MOCK_PAY_SECRET_KEY;
+
+    if (!apiUrl || !secretKey) {
+      return { referenciaExterna: null, checkoutUrl: null, raw: null };
+    }
+
+    const baseUrl = apiUrl.replace(/\/+$/, '');
+    const url = `${baseUrl}/api/v1/payments`;
+
+    const body = {
+      amount: Number(params.monto),
+      currency: params.moneda ?? 'COP',
+      metadata: {
+        order_id: `PAGO-${params.pagoId}-OBL-${params.obligacionId}`,
+        pagoId: params.pagoId,
+        obligacionId: params.obligacionId,
+      },
+    };
+
+    const respuesta = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${secretKey}`,
+        'x-api-key': secretKey,
+        'x-secret-key': secretKey,
+      },
+      body: JSON.stringify(body),
+    });
+
+    if (!respuesta.ok) {
+      const errorTexto = await respuesta.text();
+      throw new BadRequestException(
+        `Error al crear intencion en MockPay (${respuesta.status}): ${errorTexto}`,
+      );
+    }
+
+    const data: any = await respuesta.json();
+    const referenciaExterna =
+      data?.id ??
+      data?.transaction_id ??
+      data?.reference ??
+      data?.data?.id ??
+      body.metadata.order_id;
+
+    const checkoutUrl =
+      data?.checkout_url ??
+      data?.checkoutUrl ??
+      data?.url ??
+      data?.data?.checkout_url ??
+      null;
+
+    return {
+      referenciaExterna: referenciaExterna ? String(referenciaExterna) : null,
+      checkoutUrl: checkoutUrl ? String(checkoutUrl) : null,
+      raw: data,
+    };
+  }
+
+  private async aplicarResultadoPagoEnTransaccion(
+    tx: any,
+    pagoId: number,
+    aprobado: boolean,
+    referenciaExterna?: string | null,
+  ) {
+    const pagoActual = await tx.pago.findUnique({
+      where: { id: pagoId },
+      include: {
+        obligacion: {
+          include: {
+            estudiante: true,
+          },
+        },
+      },
+    });
+
+    if (!pagoActual) {
+      throw new NotFoundException('Pago no encontrado');
+    }
+
+    const pagoActualizado = await tx.pago.update({
+      where: { id: pagoActual.id },
+      data: {
+        ...(referenciaExterna ? { referenciaExterna } : {}),
+        pagoVerificado: aprobado,
+        estadoValidacion: aprobado
+          ? EstadoValidacionPago.APROBADO
+          : EstadoValidacionPago.RECHAZADO,
+        verificadoEn: aprobado ? new Date() : null,
+      },
+    });
+
+    if (aprobado) {
+      await tx.obligacionFinanciera.update({
+        where: { id: pagoActual.obligacionId },
+        data: {
+          estado: EstadoObligacion.PAGADA,
+        },
+      });
+
+      if (pagoActual.obligacion.concepto === ConceptoObligacion.MATRICULA) {
+        await tx.perfilEstudiante.updateMany({
+          where: { usuarioId: pagoActual.obligacion.estudianteId },
+          data: { matriculaCompleta: true },
+        });
+      }
+
+      const hoy = new Date();
+      const deudasVencidasRestantes = await tx.obligacionFinanciera.count({
+        where: {
+          estudianteId: pagoActual.obligacion.estudianteId,
+          estado: { not: EstadoObligacion.PAGADA },
+          fechaVencimiento: { lt: hoy },
+        },
+      });
+
+      if (
+        deudasVencidasRestantes === 0 &&
+        pagoActual.obligacion.estudiante.estadoOperativo ===
+          EstadoOperativo.SUSPENDIDO_MORA
+      ) {
+        await tx.usuario.update({
+          where: { id: pagoActual.obligacion.estudianteId },
+          data: { estadoOperativo: EstadoOperativo.ACTIVO },
+        });
+      }
+    }
+
+    return pagoActualizado;
+  }
+
+  async procesarWebhookMockPay(payload: Record<string, any>) {
+    const data = payload?.data ?? payload;
+    const referencia =
+      data?.reference ??
+      data?.referencia ??
+      data?.id ??
+      data?.payment_id ??
+      data?.metadata?.reference ??
+      null;
+    const pagoIdMeta =
+      data?.metadata?.pagoId ??
+      payload?.metadata?.pagoId ??
+      data?.metadata?.order_id;
+
+    const pagoEncontrado =
+      typeof pagoIdMeta === 'number' ||
+      (typeof pagoIdMeta === 'string' && /^\d+$/.test(pagoIdMeta))
+        ? await this.prisma.pago.findUnique({
+            where: { id: Number(pagoIdMeta) },
+          })
+        : referencia
+          ? await this.prisma.pago.findFirst({
+              where: { referenciaExterna: String(referencia) },
+            })
+          : null;
+
+    if (!pagoEncontrado) {
+      throw new NotFoundException(
+        'No se encontro un pago asociado a la referencia del webhook',
+      );
+    }
+
+    const estadoCrudo = String(
+      data?.status ??
+        data?.estado ??
+        payload?.event ??
+        payload?.status ??
+        '',
+    ).toUpperCase();
+
+    const aprobado = [
+      'APPROVED',
+      'APROBADO',
+      'PAID',
+      'PAGADO',
+      'COMPLETED',
+      'SUCCESS',
+      'SUCCEEDED',
+    ].some((tag) => estadoCrudo.includes(tag));
+
+    const pagoActualizado = await this.prisma.$transaction((tx) =>
+      this.aplicarResultadoPagoEnTransaccion(
+        tx,
+        pagoEncontrado.id,
+        aprobado,
+        referencia ? String(referencia) : pagoEncontrado.referenciaExterna,
+      ),
+    );
+
+    return {
+      recibido: true,
+      aprobado,
+      pago: pagoActualizado,
+    };
+  }
+
+  async manejarRetornoMockPay(params: {
+    referencia?: string;
+    estado?: string;
+    query?: Record<string, any>;
+  }) {
+    const ref =
+      params.referencia ??
+      params.query?.reference ??
+      params.query?.id ??
+      null;
+
+    if (!ref) {
+      return {
+        mensaje: 'Retorno recibido desde la pasarela de pago',
+        estado: params.estado ?? params.query?.status ?? null,
+        referencia: null,
+      };
+    }
+
+    const pago = await this.prisma.pago.findFirst({
+      where: { referenciaExterna: String(ref) },
+      include: {
+        obligacion: true,
+      },
+    });
+
+    return {
+      referencia: String(ref),
+      estadoRetorno: params.estado ?? params.query?.status ?? null,
+      pago,
+    };
   }
 }

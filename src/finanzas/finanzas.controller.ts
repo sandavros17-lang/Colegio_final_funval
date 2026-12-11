@@ -5,12 +5,14 @@ import {
   Param,
   ParseIntPipe,
   Post,
+  Query,
   Req,
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { RolUsuario } from '@prisma/client';
 import { JwtAutenticacionGuard } from '../auth/jwt-autenticacion.guard';
+import { Publico } from '../auth/publico.decorador';
 import { Roles } from '../auth/roles.decorador';
 import { RolesGuard } from '../auth/roles.guard';
 import { FinanzasService } from './finanzas.service';
@@ -83,9 +85,35 @@ export class FinanzasController {
   @ApiOperation({
     summary: 'Historial financiero multianual de un estudiante (RECTOR)',
   })
- historialPorEstudiante(
+  historialPorEstudiante(
     @Param('estudianteId', ParseIntPipe) estudianteId: number,
   ) {
     return this.finanzasService.historialMultianualRector(estudianteId);
+  }
+
+  @Get('retorno-pago')
+  @Publico()
+  @ApiOperation({
+    summary: 'Endpoint de retorno tras completar el flujo en MockPay',
+  })
+  retornoPago(
+    @Query('referencia') referencia?: string,
+    @Query('estado') estado?: string,
+    @Query() query?: Record<string, any>,
+  ) {
+    return this.finanzasService.manejarRetornoMockPay({
+      referencia,
+      estado,
+      query,
+    });
+  }
+
+  @Post('webhook/mock-pay')
+  @Publico()
+  @ApiOperation({
+    summary: 'Recibir confirmacion asincrona por webhook desde MockPay',
+  })
+  webhookMockPay(@Body() payload: Record<string, any>) {
+    return this.finanzasService.procesarWebhookMockPay(payload);
   }
 }
