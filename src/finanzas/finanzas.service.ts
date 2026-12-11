@@ -363,7 +363,6 @@ export class FinanzasService {
         data: {
           obligacionId: obligacion.id,
           montoPagado: dto.montoPagado,
-          recargoAplicado: mora.montoMora,
           metodoPago: dto.metodoPago,
           referenciaExterna: dto.referenciaExterna ?? null,
           observacion: dto.observacion ?? null,
