@@ -365,7 +365,6 @@ export class FinanzasService {
           montoPagado: dto.montoPagado,
           metodoPago: dto.metodoPago,
           referenciaExterna: dto.referenciaExterna ?? null,
-          observacion: dto.observacion ?? null,
           pagoVerificado: verificadoAutomatico,
           estadoValidacion: verificadoAutomatico
             ? EstadoValidacionPago.APROBADO
