@@ -502,9 +502,7 @@ export class AulaVirtualService {
       filtroPeriodo.numeroPeriodo = Number(numeroPeriodo);
     }
 
-    if (semestre) {
-      filtroPeriodo.semestre = semestre;
-    }
+  
 
     const entregas = await this.prisma.entrega.findMany({
   where: {
